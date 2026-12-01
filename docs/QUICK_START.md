@@ -5,84 +5,80 @@
 - Python 3.11+
 - pip
 
----
+## 1. Preparar o ambiente
 
-## 1. Ambiente
+No diretório raiz do projeto, execute:
 
-```bash
-# No diretório do projeto
-python3 -m venv .venv
-source .venv/bin/activate        # macOS/Linux
-# .venv\Scripts\activate         # Windows
+**Windows (PowerShell):**
 
-pip install -r requirements.txt
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
----
+**macOS/Linux:**
 
-## 2. Dados de entrada
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+```
 
-Coloque um **ZIP** na pasta `input/` contendo os PDFs dos informes de rendimentos.
+## 2. Preparar os arquivos
 
-Os nomes de arquivo são detectados automaticamente:
+Coloque um arquivo ZIP com os PDFs ou o XLSX na pasta `input/`.
 
-| Instituição | Padrão esperado |
-|---|---|
-| Accenture | `Accenture - Informe*.aspx` |
-| Avenue | `Avenue*.pdf` |
-| Clear (informe) | `Clear - 01 Informe*.pdf` |
-| Clear (custódia) | `Clear - 04 Custódia*.pdf` |
-| Inter | `Inter*.pdf` |
-| NuBank | `NuBank*.pdf` |
-| XP Investimentos | `XP - Informe*.pdf` |
-| XP Previdência | `XP*Previdência*.pdf` |
+## 3. Executar a aplicação
 
-> **Custódia de Ativos (opcional):** inclua no ZIP um arquivo `ClearCustodia.xlsx` com colunas: **Ativo**, **Quantidade de Cotas**, **Preço Médio**.
+**Windows:**
 
----
+```powershell
+python -m src.main
+```
 
-## 3. Executar
-
-### Modo Web (padrão — recomendado)
+**macOS/Linux:**
 
 ```bash
 python3 -m src.main
 ```
 
-Abre uma interface web local com dois passos:
-1. Escolher a origem dos arquivos (`input/` ou upload por drag-and-drop)
-2. Visualizar o dashboard gerado após o processamento
+A interface web será aberta em `http://127.0.0.1:8765`.
 
-### Modo CLI
+Para executar sem abrir o navegador:
+
+```powershell
+python -m src.main --no-browser
+```
+
+Na interface, escolha uma das opções:
+
+1. Processar o arquivo disponível em `input/`.
+2. Enviar um PDF ou ZIP por arrastar e soltar.
+
+## 4. Executar no modo CLI
+
+O modo CLI processa diretamente o primeiro ZIP encontrado em `input/`.
+
+**Windows:**
+
+```powershell
+python -m src.main --cli
+```
+
+**macOS/Linux:**
 
 ```bash
 python3 -m src.main --cli
 ```
 
-Processa diretamente os arquivos em `input/` sem interface web.
+## 5. Encerrar a aplicação
 
----
+No terminal onde a aplicação está em execução, pressione `Ctrl+C`.
 
-## 4. Saídas
+## 6. Consultar os resultados
 
-| Arquivo | Descrição |
-|---|---|
-| `output/informes_rendimentos.xlsx` | Planilha com abas: Dados Brutos, Resumo, Totais, Para IRPF |
-| `output/dashboard.html` | Dashboard interativo com gráficos |
+Os resultados são gravados em `output/`:
 
----
-
-## 5. Configuração (opcional)
-
-Edite `config.toml` para alterar caminhos de saída ou habilitar Google Sheets:
-
-```toml
-[output]
-xlsx_path = "output/informes_rendimentos.xlsx"
-dashboard_path = "output/dashboard.html"
-
-[google_sheets]
-enabled = false   # true para exportar para Sheets
-credentials_file = "credentials/credentials.json"
-token_file = "credentials/token.json"
-```
+- `output/informes_rendimentos.xlsx`
+- `output/dashboard.html`

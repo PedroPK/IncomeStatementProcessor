@@ -2,6 +2,8 @@
 
 Ferramenta Python para extrair, processar e consolidar Informes de Rendimentos (IRPF 2026) de 7 instituições financeiras brasileiras e internacionais, gerando um relatório Excel multitabs com classificação automática por grupo/código e categorização de rendimentos.
 
+> **Quick Start:** Para instalar e executar a aplicação, consulte o [guia rápido](docs/QUICK_START.md).
+
 ## 📋 Funcionalidades
 
 - **Extração de múltiplos formatos**: 
