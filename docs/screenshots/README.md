@@ -77,6 +77,19 @@ Pie chart apresentando a distribuição proporcional entre diferentes instituiç
 
 ## 📋 Abas de Navegação
 
+### Seleção de contracheques
+
+Seleção de um ZIP de contracheques no passo 1, usando nome e arquivo fictícios.
+
+![Seleção de contracheques](contracheque_upload.png)
+
+### Aba "Contracheques"
+
+Detalhes das rubricas e totais de proventos, descontos e líquido, produzidos a
+partir de um PDF sintético, sem informações pessoais.
+
+![Aba Contracheques](contracheque_dashboard.png)
+
 ### Aba "Resumo"
 Visualização consolidada dos dados organizados por seção e instituição.
 
@@ -164,6 +177,10 @@ Os screenshots são capturados com dados mock definidos em `src/tests/test_dashb
 - **Valores**: Simulam dados reais de informes de rendimentos
 - **Formato**: HTML com Bootstrap 5.3 + Chart.js + Dark Mode
 
+As duas imagens de contracheques foram capturadas separadamente com um PDF
+sintético gerado pelo helper de `src/tests/test_payroll.py`, processado pelo
+pipeline. O comando de captura geral acima não regenera essas duas imagens.
+
 ## 📖 Documentação Relacionada
 
 - **Dashboard**: [docs/DASHBOARD.md](../DASHBOARD.md)
@@ -194,7 +211,7 @@ playwright install chromium --with-deps
 
 ## 🚀 Próximas Melhorias
 
-- [ ] Capturar screenshots com dados reais (quando disponível)
+- [ ] Manter os screenshots de contracheques apenas com dados fictícios
 - [ ] Adicionar comparação antes/depois em documentação
 - [ ] Automatizar regeneração em CI/CD
 - [ ] Capturar em múltiplas resoluções (1920×1080, 768×1024, etc.)

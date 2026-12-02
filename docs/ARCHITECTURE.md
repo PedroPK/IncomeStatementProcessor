@@ -9,17 +9,19 @@ src/
   models.py                  # Data model (Entry)
   extractor.py              # Extração de ZIP (com filtro de artefatos macOS)
   parser.py                 # Parser de PDFs (9 instituições)
+  payroll_parser.py         # Leitura e classificação de contracheques
   custodia_parser.py        # Parser de XLSX com dados de custódia
   normalizer.py             # Normalização de valores e extração de contribuinte
   dashboard_generator.py    # Geração de dashboard HTML interativo
   sheets_writer.py          # Integração com Google Sheets
-  xlsx_writer.py            # Escrita de planilha XLSX (4 abas)
+  xlsx_writer.py            # Escrita de planilha XLSX, incluindo contracheques
   
   tests/                    # Testes automatizados
     __init__.py
     test_integration.py         # Testes de integração com dados mockados
     test_dashboard.py           # Testes do dashboard
     test_zip_and_parse_resilience.py  # Testes de resiliência (artefatos macOS, timeout)
+    test_payroll.py             # Testes de contracheques com PDFs sintéticos
   
   analysis/                 # Ferramentas de análise
     __init__.py
@@ -50,7 +52,7 @@ O Income Statement Processor segue uma arquitetura **pipeline em cascata** com s
 
 ```
 Input ZIP
-   ├── PDFs (Informes de Rendimentos)
+   ├── PDFs (Informes de Rendimentos e contracheques)
    └── XLSX (Dados de Custódia)
       ↓
 [Extraction Layer] ← Descompactação + Detecção
@@ -140,12 +142,32 @@ def parse_file(filepath: str) -> list[Entry]
 **Fluxo:**
 1. Abre PDF com pdfplumber
 2. Extrai `pages_text` (texto por página)
-3. Extrai `pages_tables` (tabelas estruturadas por página)
-4. Detecta instituição
-5. Chama parser específico
+3. Rejeita documentos sem texto extraível, indicando necessidade de OCR
+4. Se reconhecer um contracheque, encaminha as páginas para `parse_payroll()`
+5. Caso contrário, extrai tabelas, detecta a instituição e chama o parser de informe
 6. Retorna `list[Entry]`
 
-#### 2.2 Parser de Custódia (`custodia_parser.py`)  ✨ NOVO
+#### 2.2 Parser de contracheques (`payroll_parser.py`)
+
+O reconhecimento usa marcadores como `recibo de pagamento`, `contracheque`,
+`holerite` e `demonstrativo de pagamento`. Para cada página, o parser usa as
+posições das palavras para separar proventos e descontos, extrai a competência e
+classifica a descrição da rubrica. Categorias não reconhecidas são preservadas
+como `Outros`, com código e descrição originais.
+
+Os campos `competencia`, `tipo_movimento`, `categoria` e `valor` identificam a
+rubrica. O provento é registrado em `rendimento`; descontos não são rendimentos,
+e o IRRF é registrado em `irrf`. Os totais extraídos são comparados com as somas
+das rubricas por página, com tolerância de R$ 0,01; competência, colunas, totais
+ausentes ou divergentes causam erro do arquivo. O pipeline informa a falha e
+continua com os demais arquivos.
+
+O XLSX inclui a aba **Contracheques** quando há rubricas, com detalhes e resumo
+por competência/instituição. O dashboard também tem uma aba específica com totais
+gerais; a aba **Para IRPF** exclui os contracheques. Não há OCR automático nem
+eliminação de arquivos duplicados.
+
+#### 2.3 Parser de Custódia (`custodia_parser.py`)  ✨ NOVO
 
 **Responsabilidades:**
 - Ler arquivo XLSX com dados de custódia
@@ -251,10 +273,11 @@ A extração usa `_xp_summary_rows()` e `_detect_cnpj_in_block()`. O parser `_pa
 ### 3. Camada de Saída (`xlsx_writer.py`, `dashboard_generator.py`)
 
 **XLSX Generation:**
-- Aba 1: Dados Brutos (todas as entradas, 19 colunas)
+- Aba 1: Dados Brutos (todas as entradas, 23 colunas)
 - Aba 2: Resumo (Seção × Instituição)
 - Aba 3: Totais (Grupo × Código)
 - Aba 4: Para IRPF (Agrupado por instituição, com rótulos de renda fixa derivados de `discriminacao`)
+- Aba 5: Contracheques (detalhes e resumo por competência/instituição, quando aplicável)
 
 **Rótulos de Renda Fixa (`_renda_fixa_subtype`):**
 
@@ -280,7 +303,7 @@ Ativos de Renda Fixa com Grupo `04` e Código `02`/`03` são diferenciados por s
 - 4 cards de métricas-chave
 - Gráfico Pizza (distribuição por instituição)
 - Gráfico Barras (evolução 2024 vs 2025)
-- 4 abas de dados com formatação responsiva
+- 4 abas de dados com formatação responsiva, mais Contracheques quando aplicável
 
 **Aba Dados Brutos – Funcionalidades Interativas:**
 - **Ordenação por coluna**: clique no cabeçalho `↕` ordena crescente/decrescente
@@ -718,7 +741,7 @@ Extrai `(nome_contribuinte, cpf_contribuinte)` do texto do documento. Estratégi
 ```
 list[Entry]
     ↓
-_entries_to_df() → pandas.DataFrame (19 colunas)
+_entries_to_df() → pandas.DataFrame (23 colunas)
     ↓
 openpyxl.Workbook criado
     ↓
@@ -726,6 +749,7 @@ _write_dados_brutos()  → Aba 1: Table com freeze panes
 _write_resumo()        → Aba 2: Pivot
 _write_totais()        → Aba 3: Aggregation
 _write_para_irpf()     → Aba 4: By institution
+_write_contracheques() → Aba 5: Detalhes e resumo mensal, quando aplicável
     ↓
 wb.save()
 ```
@@ -771,6 +795,7 @@ def _write_para_irpf(wb, df: pd.DataFrame)
 - Dentro de cada instituição: seções
 - Subtotais por seção
 - Facilitação para cópia direto em formulário IRPF
+- Exclui as rubricas mensais de contracheques
 
 ---
 
@@ -786,6 +811,9 @@ def _write_para_irpf(wb, df: pd.DataFrame)
 3. Cria/abre spreadsheet
 4. Escreve 4 abas via gspread
 ```
+
+As rubricas e seus campos específicos são incluídos em Dados Brutos; a exportação
+para Google Sheets não cria uma aba Contracheques dedicada.
 
 **Funções:**
 

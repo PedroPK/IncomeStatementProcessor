@@ -136,6 +136,7 @@ def _build_totais_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _build_para_irpf_df(df: pd.DataFrame) -> pd.DataFrame:
+    df = df[df['Movimento'] == '']
     rows = []
     for inst in sorted(df['Instituição'].unique()):
         inst_df = df[df['Instituição'] == inst]
@@ -151,4 +152,7 @@ def _build_para_irpf_df(df: pd.DataFrame) -> pd.DataFrame:
                 'Rendimento':       r['Rendimento'],
                 'IRRF':             r['IRRF'],
             })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=[
+        'Instituição', 'Seção', 'Grupo', 'Código', 'Descrição',
+        'Valor 31/12/2024', 'Valor 31/12/2025', 'Rendimento', 'IRRF',
+    ])

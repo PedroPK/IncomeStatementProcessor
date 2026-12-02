@@ -234,7 +234,11 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
             'v2024': entry.valor_2024,
             'v2025': entry.valor_2025,
             'rendimento': entry.rendimento,
-            'irrf': entry.irrf
+            'irrf': entry.irrf,
+            'competencia': entry.competencia,
+            'tipo_movimento': entry.tipo_movimento,
+            'categoria': entry.categoria,
+            'valor': entry.valor,
         })
     
     # Generate timestamp
@@ -254,10 +258,14 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     total_2025 = sum(e.valor_2025 for e in entries)
     total_rendimento = sum(e.rendimento for e in entries)
     total_irrf = sum(e.irrf for e in entries)
+    payroll_entries = [e for e in entries if e.tipo_movimento]
+    payroll_income = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Receita')
+    payroll_expense = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Despesa')
     
     # Render HTML via Jinja2 template
     _template_dir = Path(__file__).parent / 'templates'
     _env = Environment(loader=FileSystemLoader(str(_template_dir)), autoescape=False)
+    _env.filters['currency'] = format_currency
     _tmpl = _env.get_template('dashboard.html')
     html_content = _tmpl.render(
         version=__version__,
@@ -271,6 +279,10 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
         data_json=json.dumps(data_json),
         dashboard_config_json=json.dumps(dashboard_config),
         chart_label_rotation=dashboard_config.get('chart_label_rotation', 45),
+        payroll_entries=payroll_entries,
+        payroll_income_fmt=format_currency(payroll_income),
+        payroll_expense_fmt=format_currency(payroll_expense),
+        payroll_net_fmt=format_currency(payroll_income - payroll_expense),
     )
     
     # Write to file

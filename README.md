@@ -1,6 +1,8 @@
 # Income Statement Processor (Processador de Informes de Rendimentos)
 
-Ferramenta Python para extrair, processar e consolidar Informes de Rendimentos (IRPF 2026) de 7 instituições financeiras brasileiras e internacionais, gerando um relatório Excel multitabs com classificação automática por grupo/código e categorização de rendimentos.
+Ferramenta Python para extrair, processar e consolidar informes de rendimentos e
+contracheques em PDF, além de dados de custódia em XLSX. Gera uma planilha Excel
+e um dashboard interativo com classificação dos dados extraídos.
 
 > **Quick Start:** Para instalar e executar a aplicação, consulte o [guia rápido](docs/QUICK_START.md).
 
@@ -24,12 +26,18 @@ Ferramenta Python para extrair, processar e consolidar Informes de Rendimentos (
   - ✨ **NOVO**: Processamento de XLSX e cálculo automático de custo de aquisição
   - Normalização de valores monetários brasileiros (1.234,56 → 1234.56)
   - Localização de CPF/CNPJ via regex
+- **Contracheques mensais**:
+  - Leitura de PDFs individuais ou ZIPs com contracheques, inclusive 13º salário
+  - Separação de proventos e descontos e classificação das rubricas
+  - Conferência dos totais e resumo por competência na planilha
+  - Detalhes e totais na aba **Contracheques** do dashboard
 
 - **Saída estruturada (XLSX)**:
-  - **Dados Brutos**: Todas as entradas com 19 colunas
+  - **Dados Brutos**: Todas as entradas, incluindo competência, movimento, categoria e valor da rubrica
   - **Resumo**: Pivot por Seção × Grupo/Código × Instituição
   - **Totais**: Agregação por grupo com linha de total
   - **Para IRPF**: Formatado por instituição com separadores de seção
+  - **Contracheques**: Rubricas e resumo mensal por instituição, quando houver contracheques
   - ✨ **NOVO**: Inclui dados de custódia processados
 
 - **Dashboard Interativo HTML**: Visualização de dados com gráficos e múltiplas abas
@@ -73,6 +81,25 @@ pip install -r requirements.txt
   XP - Informe*.pdf
   XP*Previdência*.pdf
   ```
+
+#### PDFs de contracheques
+
+Envie um ou mais contracheques em PDF, diretamente ou dentro de um ZIP. Os PDFs
+precisam ter texto selecionável e um layout com competência, colunas de
+proventos/descontos e totais. Os layouts de recibo Accenture foram validados.
+
+As rubricas são classificadas, por exemplo, como Salário, Bônus, Anuênio,
+Previdência, INSS, IRRF e Plano de Saúde (Dental); descrições não reconhecidas
+permanecem em **Outros**. Os valores mensais não são lançados na aba **Para IRPF**:
+confira o informe anual antes de declarar. O processamento não elimina documentos
+duplicados, portanto verifique os arquivos enviados antes de somar os valores.
+
+![Seleção de ZIP de contracheques com dados fictícios](docs/screenshots/contracheque_upload.png)
+
+![Aba Contracheques do dashboard com dados fictícios](docs/screenshots/contracheque_dashboard.png)
+
+Consulte [Contracheques mensais no guia rápido](docs/QUICK_START.md#contracheques-mensais)
+para formatos, resultados e limitações.
 
 #### ✨ XLSX com Dados de Custódia (NOVO)
 Inclua no ZIP um arquivo XLSX com a estrutura:
@@ -180,6 +207,10 @@ Cada entrada contém:
 | `fonte_pagadora` | str | Nome da fonte |
 | `cnpj_fonte` | str | CNPJ da fonte |
 | `observacao` | str | Notas adicionais |
+| `competencia` | str | Competência do contracheque no formato `AAAA-MM` |
+| `tipo_movimento` | str | `Receita` ou `Despesa` para rubricas de contracheque |
+| `categoria` | str | Categoria identificada para a rubrica |
+| `valor` | float | Valor da rubrica de contracheque |
 
 ## 🏗️ Arquitetura
 
@@ -192,11 +223,11 @@ input/*.zip
     ↓
 PDFs extraídos
     ↓
-[parser.py] → detect_institution() → institution-specific parser
+[parser.py] → parser de contracheques ou detector de instituição e parser de informe
     ↓
 list[Entry]
     ↓
-[xlsx_writer.py] → openpyxl → 4 abas (Dados, Resumo, Totais, Para IRPF)
+[xlsx_writer.py] → openpyxl → abas de informes e aba Contracheques, quando aplicável
     ↓
 output/informes_rendimentos.xlsx
     ↓ (se enabled)
@@ -213,7 +244,8 @@ Para detalhes completos de arquitetura, veja [docs/ARCHITECTURE.md](docs/ARCHITE
 | `normalizer.py` | `parse_brl()`, `find_cnpj()`, `clean()` |
 | `extractor.py` | `extract_zip()`, `find_zip()` |
 | `parser.py` | 7 parsers por instituição + `detect_institution()` |
-| `xlsx_writer.py` | Geração de 4 abas XLSX com openpyxl |
+| `payroll_parser.py` | Leitura, classificação e conferência de contracheques |
+| `xlsx_writer.py` | Geração das abas XLSX com openpyxl |
 | `sheets_writer.py` | Exportação opcional para Google Sheets |
 | `main.py` | Orquestração principal |
 
@@ -284,7 +316,8 @@ export GOOGLE_SHEETS_SPREADSHEET_NAME="Meus Informes IRPF"
 
 ### Aba 1: Dados Brutos
 
-Contém todas as 10 entradas com 19 colunas, formatadas como Excel Table com linhas alternadas:
+Contém todas as 10 entradas do exemplo, formatadas como Excel Table com linhas
+alternadas. A planilha possui 23 colunas; a tabela abaixo mostra apenas algumas:
 
 | Arquivo | Instituição | Seção | Grupo | Código | Descrição | 2024 | 2025 | Rendimento |
 |---------|-------------|-------|-------|--------|-----------|------|------|-----------|

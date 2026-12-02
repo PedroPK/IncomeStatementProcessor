@@ -56,6 +56,46 @@ Na interface, escolha uma das opções:
 1. Processar o arquivo disponível em `input/`.
 2. Enviar um PDF ou ZIP por arrastar e soltar.
 
+### Contracheques mensais
+
+1. Selecione **Arrastar PDF(s) ou ZIP com PDF(s)** e envie um ou mais PDFs ou um
+   ZIP contendo apenas contracheques; alternativamente, coloque o ZIP em `input/`.
+2. Clique em **Processar** e acompanhe o progresso e eventuais avisos por arquivo.
+3. Ao concluir, abra a aba **Contracheques** no dashboard ou na planilha gerada.
+
+![Seleção de ZIP com contracheques fictícios](screenshots/contracheque_upload.png)
+
+![Detalhes dos contracheques no dashboard com dados fictícios](screenshots/contracheque_dashboard.png)
+
+A leitura reconhece recibos de pagamento, holerites e demonstrativos com texto
+selecionável, competência
+(`Ref.`, `Referência` ou `Competência` no formato `MM/AA` ou `MM/AAAA`),
+coluna de descrição, colunas de Proventos/Provento/Vencimentos e Descontos/Desconto,
+e totais por página. Os dois layouts de recibo Accenture foram validados, incluindo 13º;
+outros layouts podem não ser reconhecidos.
+
+As rubricas são separadas em receitas e despesas pela posição nas colunas, e
+classificadas como Salário, Bônus, Anuênio, Previdência, INSS, IRRF, Plano de Saúde
+(Dental), PLR/PPR, Férias, 13º Salário, Adiantamento, entre outras. Rubricas sem uma
+categoria conhecida ficam em `Outros`, preservando a descrição e o código originais.
+Quantidades, percentuais, bases de cálculo, FGTS informativo e totais não viram rubricas.
+
+Na planilha XLSX, a aba **Contracheques** apresenta as rubricas e um resumo por
+competência/empregador com proventos, descontos e líquido. As despesas não são somadas como rendimentos;
+os valores mensais não são lançados automaticamente na aba **Para IRPF**, evitando
+misturá-los com informes anuais. No dashboard, rendimentos representam proventos,
+não o líquido da folha. A aba **Contracheques** do dashboard também mostra os
+valores de cada receita/despesa e os totais gerais de proventos, descontos e líquido.
+
+Os totais extraídos são conferidos com as rubricas. Divergências e layouts não
+suportados são informados como erros por arquivo, sem impedir a leitura dos demais.
+Consulte o terminal da aplicação para o motivo detalhado. Se nenhum arquivo gerar
+entradas válidas, a planilha não será gerada. Arquivos duplicados são somados:
+revise a seleção para evitar dupla contagem. Os proventos podem também se sobrepor
+a valores de informes anuais enviados no mesmo processamento.
+PDFs digitalizados sem texto precisam passar por OCR antes do envio; OCR automático
+ainda não é realizado.
+
 ## 4. Executar no modo CLI
 
 O modo CLI processa diretamente o primeiro ZIP encontrado em `input/`.

@@ -36,3 +36,7 @@ class Entry:
     tipo_rendimento: str = ""   # "Isento", "Tributação Exclusiva", "Tributável"
     irrf: float = 0.0           # IR Retido na Fonte
     observacao: str = ""
+    competencia: str = ""      # YYYY-MM, for monthly payslips
+    tipo_movimento: str = ""   # Receita / Despesa
+    categoria: str = ""
+    valor: float = 0.0         # Payroll line amount, not an asset balance

@@ -48,6 +48,7 @@ def write_xlsx(entries: list[Entry], output_path: str) -> None:
     _write_resumo(wb, df)
     _write_totais(wb, df)
     _write_para_irpf(wb, df)
+    _write_contracheques(wb, df)
 
     wb.save(output_path)
     print(f'  Planilha salva em: {output_path}')
@@ -75,18 +76,22 @@ _COLUMNS = [
     ('Tipo Rendimento',     'tipo_rendimento'),
     ('IRRF',                'irrf'),
     ('Observação',          'observacao'),
+    ('Competência',         'competencia'),
+    ('Movimento',           'tipo_movimento'),
+    ('Categoria',           'categoria'),
+    ('Valor Rubrica',       'valor'),
 ]
 
 _COL_LABELS  = [c[0] for c in _COLUMNS]
 _COL_ATTRS   = [c[1] for c in _COLUMNS]
-_NUM_COLS    = {'Valor 31/12/2024', 'Valor 31/12/2025', 'Rendimento', 'IRRF',
+_NUM_COLS    = {'Valor 31/12/2024', 'Valor 31/12/2025', 'Rendimento', 'IRRF', 'Valor Rubrica',
                 'Ano-Calendário'}
 
 
 def _entries_to_df(entries: list[Entry]) -> pd.DataFrame:
     rows = [{label: getattr(e, attr) for label, attr in _COLUMNS} for e in entries]
     df = pd.DataFrame(rows, columns=_COL_LABELS)
-    for col in ('Valor 31/12/2024', 'Valor 31/12/2025', 'Rendimento', 'IRRF'):
+    for col in ('Valor 31/12/2024', 'Valor 31/12/2025', 'Rendimento', 'IRRF', 'Valor Rubrica'):
         df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
     return df
 
@@ -160,7 +165,8 @@ def _write_dados_brutos(wb: Workbook, df: pd.DataFrame) -> None:
 
     _write_df_rows(ws, df, 2)
 
-    widths = [26, 22, 18, 7, 24, 5, 28, 5, 46, 22, 18, 18, 34, 14, 14, 12, 20, 10, 30]
+    widths = [26, 22, 18, 7, 24, 5, 28, 5, 46, 22, 18, 18, 34, 14, 14, 12, 20, 10, 30,
+              14, 14, 28, 16]
     _set_col_widths(ws, widths)
 
     # Excel Table for filtering
@@ -352,6 +358,12 @@ def _write_para_irpf(wb: Workbook, df: pd.DataFrame) -> None:
     title_cell.font = Font(bold=True, size=13, name='Calibri', color='1F4E79')
     title_cell.alignment = Alignment(horizontal='center')
     row += 2
+    if df['Movimento'].ne('').any():
+        ws.cell(row=row, column=1, value=(
+            'Contracheques na aba Contracheques; confira o informe anual antes de declarar.'
+        ))
+        row += 2
+        df = df[df['Movimento'] == '']
 
     for inst in sorted(df['Instituição'].unique()):
         inst_df = df[df['Instituição'] == inst].copy()
@@ -466,3 +478,32 @@ def _write_para_irpf(wb: Workbook, df: pd.DataFrame) -> None:
     widths = [26, 6, 6, 46, 16, 16, 14, 12]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
+
+
+def _write_contracheques(wb: Workbook, df: pd.DataFrame) -> None:
+    payroll = df[df['Movimento'] != '']
+    if payroll.empty:
+        return
+    ws = wb.create_sheet('Contracheques')
+    columns = ['Arquivo', 'Instituição', 'Competência', 'Movimento', 'Categoria',
+               'Código', 'Discriminação', 'Valor Rubrica']
+    detail = payroll[columns].sort_values(['Competência', 'Arquivo', 'Movimento'])
+    ws.append(columns)
+    _style_header_row(ws, 1, len(columns))
+    _write_df_rows(ws, detail, 2)
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = f'A1:H{len(detail) + 1}'
+    row = len(detail) + 4
+    headers = ['Competência', 'Instituição', 'Proventos', 'Descontos', 'Líquido']
+    for col, label in enumerate(headers, 1):
+        ws.cell(row=row, column=col, value=label)
+    _style_header_row(ws, row, len(headers))
+    for (competence, company), group in payroll.groupby(['Competência', 'Instituição']):
+        income = group.loc[group['Movimento'] == 'Receita', 'Valor Rubrica'].sum()
+        expense = group.loc[group['Movimento'] == 'Despesa', 'Valor Rubrica'].sum()
+        row += 1
+        for col, value in enumerate([competence, company, income, expense, income - expense], 1):
+            ws.cell(row=row, column=col, value=value)
+            if col >= 3:
+                ws.cell(row=row, column=col).number_format = _BRL_FMT
+    _set_col_widths(ws, [30, 30, 16, 16, 28, 14, 48, 18])

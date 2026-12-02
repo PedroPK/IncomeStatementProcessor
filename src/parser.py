@@ -16,6 +16,7 @@ from typing import Any
 
 from src.models import Entry
 from src.normalizer import parse_brl, find_cnpj, extract_taxpayer_info, clean, extract_year
+from src.payroll_parser import is_payroll, parse_payroll
 
 
 # ── Institution detection ─────────────────────────────────────────────────────
@@ -85,6 +86,10 @@ def parse_file(filepath: str) -> list[Entry]:
 
     with pdfplumber.open(filepath) as pdf:
         pages_text = [p.extract_text() or '' for p in pdf.pages]
+        if not any(text.strip() for text in pages_text):
+            raise ValueError('PDF sem texto extraível. Utilize OCR antes de enviar o arquivo.')
+        if any(is_payroll(text) for text in pages_text):
+            return parse_payroll(filename, pdf.pages)
         pages_tables = [p.extract_tables() or [] for p in pdf.pages]
 
     full_text = '\n'.join(pages_text)
