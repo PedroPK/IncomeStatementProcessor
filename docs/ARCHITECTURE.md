@@ -150,10 +150,13 @@ def parse_file(filepath: str) -> list[Entry]
 #### 2.2 Parser de contracheques (`payroll_parser.py`)
 
 O reconhecimento usa marcadores como `recibo de pagamento`, `contracheque`,
-`holerite` e `demonstrativo de pagamento`. Para cada página, o parser usa as
-posições das palavras para separar proventos e descontos, extrai a competência e
-classifica a descrição da rubrica. Categorias não reconhecidas são preservadas
-como `Outros`, com código e descrição originais.
+`holerite` e `demonstrativo de pagamento` em um cabeçalho ou junto às colunas de
+folha; o comprovante anual da RFB tem prioridade sobre menções a contracheque.
+Para cada página, o parser separa proventos e descontos pelas posições das
+extremidades dos valores e dos totais, extrai a competência e classifica a
+descrição da rubrica. CNPJs numéricos são normalizados; CPFs de 11 dígitos sem
+formatação exigem o rótulo CPF, evitando confusão com matrículas. Categorias não
+reconhecidas são preservadas como `Outros`, com código e descrição originais.
 
 Os campos `competencia`, `tipo_movimento`, `categoria` e `valor` identificam a
 rubrica. O provento é registrado em `rendimento`; descontos não são rendimentos,

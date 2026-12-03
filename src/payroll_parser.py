@@ -19,9 +19,11 @@ def _normalized(text: str) -> str:
 
 def is_payroll(text: str) -> bool:
     text = _normalized(text)
-    return any(marker in text for marker in (
-        'recibo de pagamento', 'contracheque', 'holerite',
-        'demonstrativo de pagamento',
+    marker = r'(?:recibo de pagamento|contracheque|holerite|demonstrativo de pagamento)'
+    if re.search(rf'(?m)^\s*{marker}\b', text):
+        return True
+    return bool(re.search(rf'\b{marker}\b', text) and re.search(
+        r'(?m)^.*\b(?:proventos?|vencimentos)\b.*\bdescontos?\b', text
     ))
 
 
@@ -35,7 +37,7 @@ def _lines(page: Page) -> list[list[dict[str, Any]]]:
 
 
 def _field(lines: list[list[dict[str, Any]]], labels: set[str]) -> str:
-    field_labels = {'nome', 'matricula', 'ref.', 'referencia', 'competencia',
+    field_labels = {'nome', 'matricula', 'cargo', 'ref.', 'referencia', 'competencia',
                     'dt.pagto.', 'cnpj', 'cpf', 'empresa'}
     for i, line in enumerate(lines):
         for j, word in enumerate(line):
@@ -81,16 +83,32 @@ def _category(description: str) -> str:
     return 'Outros'
 
 
+def _cnpj_in_line(line: str) -> str:
+    formatted = find_cnpj(line)
+    if formatted:
+        return formatted
+    match = re.search(r'(?<!\d)\d{14}(?!\d)', line)
+    return match.group() if match else ''
+
+
 def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
     entries: list[Entry] = []
     for page_number, page in enumerate(pages, 1):
         lines = _lines(page)
         text = page.extract_text() or ''
-        nome, cpf = extract_taxpayer_info(text)
+        nome, _ = extract_taxpayer_info(text)
         nome = _field(lines, {'nome'}) or nome
-        company_line = next((line for line in text.splitlines() if find_cnpj(line)), '')
-        cnpj = find_cnpj(company_line)
-        company = clean(company_line.split(cnpj)[0]) if cnpj else ''
+        cpf_field = _field(lines, {'cpf'})
+        if not cpf_field:
+            cpf_match = re.search(r'\b\d{3}\.(?:\d{3}|\*+)\.(?:\d{3}|\*+)-\d{2}\b', text)
+            cpf_field = cpf_match.group() if cpf_match else ''
+        _, cpf = extract_taxpayer_info(cpf_field)
+        company_line = next((line for line in text.splitlines() if _cnpj_in_line(line)), '')
+        raw_cnpj = _cnpj_in_line(company_line)
+        company = clean(company_line.split(raw_cnpj)[0]) if raw_cnpj else ''
+        digits = re.sub(r'\D', '', raw_cnpj)
+        cnpj = (f'{digits[:2]}.{digits[2:5]}.{digits[5:8]}/{digits[8:12]}-{digits[12:]}'
+                if len(digits) == 14 else '')
         company = re.sub(r'\bCNPJ\s*:?\s*$', '', company, flags=re.IGNORECASE).strip()
         company = re.sub(r'^(?:Empresa|Nome da empresa)\s*:\s*', '', company,
                          flags=re.IGNORECASE)
@@ -121,6 +139,17 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
             raise ValueError(f'Contracheque, página {page_number}: layout não suportado.')
         description_end = next((w['x0'] for w in header
                                 if w['x0'] > description_x), income_x)
+        total_line = next((line for line in lines[header_index + 1:]
+                           if _normalized(' '.join(w['text'] for w in line)).startswith(
+                               ('total', 'base ', 'sal. contrib.', 'dados '))), [])
+        total_words = [w for w in total_line
+                       if re.fullmatch(r'-?[\d.]+,\d{2}', w['text'])]
+        if len(total_words) >= 2:
+            if total_words[0]['x1'] >= total_words[1]['x1']:
+                raise ValueError(f'Contracheque, página {page_number}: layout não suportado.')
+            boundary = (total_words[0]['x1'] + total_words[1]['x1']) / 2
+        else:
+            boundary = (income_x + expense_x) / 2
         page_entries: list[Entry] = []
         totals: list[float] = []
         for line in lines[header_index + 1:]:
@@ -149,7 +178,7 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
                     value = -value
                 if not value:
                     continue
-                kind = 'Despesa' if word['x0'] >= expense_x - 2 else 'Receita'
+                kind = 'Despesa' if word['x1'] >= boundary else 'Receita'
                 page_entries.append(Entry(
                     arquivo=filename, instituicao=company or cnpj or 'Empregador',
                     cnpj_instituicao=cnpj, ano_calendario=year_number,

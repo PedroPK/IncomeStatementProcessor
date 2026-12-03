@@ -88,7 +88,10 @@ def parse_file(filepath: str) -> list[Entry]:
         pages_text = [p.extract_text() or '' for p in pdf.pages]
         if not any(text.strip() for text in pages_text):
             raise ValueError('PDF sem texto extraível. Utilize OCR antes de enviar o arquivo.')
-        if any(is_payroll(text) for text in pages_text):
+        first_page = pages_text[0] if pages_text else ''
+        rfb_report = (re.search(r'comprovante de rendimentos\b', first_page, re.IGNORECASE)
+                      and re.search(r'raz[aã]o social\s*/\s*nome', first_page, re.IGNORECASE))
+        if not rfb_report and any(is_payroll(text) for text in pages_text):
             return parse_payroll(filename, pdf.pages)
         pages_tables = [p.extract_tables() or [] for p in pdf.pages]
 

@@ -1,5 +1,8 @@
 """Contracheques sintéticos, sem dados pessoais ou documentos reais."""
 from pathlib import Path
+import re
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 import zipfile
 
 import pytest
@@ -19,13 +22,21 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
          blank: bool = False, bonus_description: str = 'Bonus',
          company: str = 'EMPRESA EXEMPLO LTDA', cnpj: str = '00.000.000/0001-00',
          separate_cnpj: bool = False, same_line_name: bool = False,
-         same_line_reference: bool = False, salary_code: str = '1000') -> Path:
+         same_line_reference: bool = False, salary_code: str = '1000',
+         employee_id: str = '12345', cpf: str = '', discount_x: int = 480,
+         adjacent_name_header: bool = False, right_align_deductions: bool = False) -> Path:
     """Cria um PDF mínimo com texto e colunas posicionados, sem dependências extras."""
     commands: list[str] = []
 
-    def text(x: int, y: int, value: str) -> None:
+    def text(x: float, y: int, value: str) -> None:
         encoded = ''.join(f'\\{b:03o}' for b in value.encode('cp1252'))
         commands.append(f'BT /F1 8 Tf {x} {y} Td ({encoded}) Tj ET')
+
+    def deduction_position(value: str) -> float:
+        if not right_align_deductions:
+            return discount_x
+        width = sum(4.448 if char.isdigit() else 2.224 for char in value)
+        return discount_x - width
 
     if not blank:
         text(40, 780, title)
@@ -39,21 +50,23 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         if centered:
             text(40, 725, 'ID Global')
             text(150, 725, 'Nome')
-            text(40, 710, '12345')
+            text(40, 710, employee_id)
             text(150, 710, 'PESSOA DE TESTE')
         else:
             text(40, 725, 'Nome da empresa:')
             text(400, 725, 'CNPJ:')
             text(40, 710, company)
             text(400, 710, cnpj)
-            text(40, 690, 'Nome:')
-            text(300, 690, 'Matrícula:')
+            text(40, 690, 'Nome' if adjacent_name_header else 'Nome:')
+            text(300, 690, 'Cargo' if adjacent_name_header else 'Matrícula:')
             if same_line_name:
                 text(100, 690, 'PESSOA DE TESTE')
                 text(40, 675, 'FUNCIONARIO')
             else:
                 text(40, 675, 'PESSOA DE TESTE')
-            text(300, 675, '12345')
+            text(300, 675, 'ANALISTA' if adjacent_name_header else employee_id)
+        if cpf:
+            text(400, 675, f'CPF: {cpf}')
         text(360 if same_line_reference else 444, 650,
              'Ref.' if centered else 'Referência:')
         text(505, 650, 'Dt.Pagto.')
@@ -78,12 +91,12 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
             ('X999', 'Evento especial', '', '', '10,00'),
         ]
         for i, row in enumerate(rows):
-            for x, value in zip((40, 80, 290, 365, 480), row):
+            for x, value in zip((40, 80, 290, 365, deduction_position(row[4])), row):
                 if value:
                     text(x, 590 - i * 15, value)
         text(240, 450, 'Total')
         text(365, 450, total)
-        text(480, 450, '210,00')
+        text(deduction_position('210,00'), 450, '210,00')
         text(40, 430, 'Base INSS')
         text(200, 430, 'FGTS mês')
         text(400, 430, 'Pagamento Líquido')
@@ -135,6 +148,16 @@ def test_payroll_columns_and_metadata(tmp_path: Path, centered: bool) -> None:
     assert all(e.competencia == '2026-03' and e.ano_calendario == 2026 for e in entries)
     assert all(e.nome_contribuinte == 'PESSOA DE TESTE' for e in entries)
     assert all(e.instituicao == 'EMPRESA EXEMPLO LTDA' for e in entries)
+
+
+@pytest.mark.parametrize('title', [
+    'CONTRACHEQUE', 'HOLERITE', 'DEMONSTRATIVO DE PAGAMENTO',
+    'EMPRESA EXEMPLO - RECIBO DE PAGAMENTO',
+])
+def test_payroll_title_variants(tmp_path: Path, title: str) -> None:
+    entries = parse_file(str(_pdf(tmp_path / 'folha.pdf', title=title)))
+    assert len(entries) == 8
+    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
 
 
 @pytest.mark.parametrize(('kwargs', 'error'), [
@@ -373,3 +396,131 @@ def test_dashboard_does_not_merge_payroll_and_irpf_codes(
     assert '1.500,00' in subtotals[1]
     assert '0,00' in filtered_subtotals[0]
     assert '1.500,00' in filtered_subtotals[1]
+
+
+@pytest.mark.parametrize('mention', [
+    '',
+    'Consulte seu contracheque para mais detalhes.',
+    'CONTRACHEQUE: consulte os recibos mensais para mais detalhes.',
+])
+@pytest.mark.parametrize('title', [
+    'COMPROVANTE DE RENDIMENTOS',
+    'RELATÓRIO - COMPROVANTE DE RENDIMENTOS',
+])
+def test_annual_report_with_payroll_mention_is_not_a_payslip(
+    monkeypatch: pytest.MonkeyPatch, mention: str, title: str,
+) -> None:
+    annual_text = (
+        f'{title}\n'
+        'CNPJ: 00.000.000/0001-00 RAZÃO SOCIAL / NOME: EMPRESA EXEMPLO\n'
+        '3 - RENDIMENTOS TRIBUTÁVEIS\n'
+        '01 - TOTAL DOS RENDIMENTOS 12.000,00\n'
+        f'{mention}'
+    )
+    page = SimpleNamespace(
+        extract_text=lambda: annual_text,
+        extract_tables=lambda: [],
+        extract_words=lambda: [],
+    )
+    document = MagicMock()
+    document.__enter__.return_value.pages = [page]
+    monkeypatch.setattr('src.parser.pdfplumber.open', lambda _: document)
+
+    entries = parse_file('informe.pdf')
+    assert any(e.secao == 'Rendimentos Tributáveis PJ' and e.valor_2025 == 12000
+               for e in entries)
+    assert all(not e.tipo_movimento for e in entries)
+
+
+@pytest.fixture
+def unformatted_cnpj_entries(tmp_path: Path) -> list[Entry]:
+    first = _pdf(tmp_path / 'primeira.pdf', cnpj='00000000000100')
+    second = _pdf(tmp_path / 'segunda.pdf', cnpj='11111111000111')
+    return parse_file(str(first)) + parse_file(str(second))
+
+
+def test_payroll_reads_unformatted_cnpjs(unformatted_cnpj_entries: list[Entry]) -> None:
+    assert {re.sub(r'\D', '', e.cnpj_instituicao) for e in unformatted_cnpj_entries} == {
+        '00000000000100', '11111111000111',
+    }
+
+
+def test_payroll_groups_by_unformatted_cnpj(
+    tmp_path: Path, unformatted_cnpj_entries: list[Entry],
+) -> None:
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(unformatted_cnpj_entries, str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
+        assert len(rows) == 2
+        assert {re.sub(r'\D', '', row[5] or '') for row in rows} == {
+            '00000000000100', '11111111000111',
+        }
+        assert all(row[2:5] == (1500, 210, 1290) for row in rows)
+    finally:
+        workbook.close()
+
+
+def test_payroll_groups_formatted_and_unformatted_same_cnpj(tmp_path: Path) -> None:
+    first = _pdf(tmp_path / 'primeira.pdf', cnpj='00.000.000/0001-00')
+    second = _pdf(tmp_path / 'segunda.pdf', cnpj='00000000000100')
+    entries = parse_file(str(first)) + parse_file(str(second))
+    assert {e.cnpj_instituicao for e in entries} == {'00.000.000/0001-00'}
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(entries, str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
+        assert len(rows) == 1
+        assert rows[0][2:5] == (3000, 420, 2580)
+    finally:
+        workbook.close()
+
+
+@pytest.fixture
+def long_employee_id_entries(tmp_path: Path) -> list[Entry]:
+    first = _pdf(tmp_path / 'primeira.pdf', employee_id='11111111111')
+    second = _pdf(tmp_path / 'segunda.pdf', employee_id='22222222222')
+    return parse_file(str(first)) + parse_file(str(second))
+
+
+def test_payroll_does_not_treat_employee_id_as_cpf(long_employee_id_entries: list[Entry]) -> None:
+    assert all(not e.cpf_contribuinte for e in long_employee_id_entries)
+
+
+def test_payroll_employee_ids_do_not_cause_taxpayer_conflict(
+    long_employee_id_entries: list[Entry],
+) -> None:
+    assert validate_single_taxpayer(long_employee_id_entries)[0]
+
+
+@pytest.mark.parametrize(('cpf', 'expected'), [
+    ('000.000.000-00', '000.000.000-00'),
+    ('00000000000', '000.000.000-00'),
+    ('000.***.***-00', '000.***.***-00'),
+])
+def test_payroll_reads_explicit_cpf_with_long_employee_id(
+    tmp_path: Path, cpf: str, expected: str,
+) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', employee_id='11111111111', cpf=cpf)
+    entries = parse_file(str(path))
+    assert {e.cpf_contribuinte for e in entries} == {expected}
+
+
+@pytest.mark.parametrize(('discount_x', 'right_aligned'), [(455, False), (480, True)])
+def test_payroll_reads_right_aligned_deductions(
+    tmp_path: Path, discount_x: int, right_aligned: bool,
+) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', discount_x=discount_x,
+                right_align_deductions=right_aligned)
+    entries = parse_file(str(path))
+    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
+    assert sum(e.valor for e in entries if e.tipo_movimento == 'Despesa') == 210
+    assert next(e for e in entries if e.codigo == '/314').tipo_movimento == 'Despesa'
+
+
+def test_payroll_reads_name_under_adjacent_header(tmp_path: Path) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', adjacent_name_header=True)
+    entries = parse_file(str(path))
+    assert {e.nome_contribuinte for e in entries} == {'PESSOA DE TESTE'}
