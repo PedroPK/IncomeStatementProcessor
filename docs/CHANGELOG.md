@@ -20,8 +20,8 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
   o empregador quando o CNPJ está em outra linha.
 - O resumo de contracheques do XLSX distingue empregadores pelo CNPJ; a aba Totais
   do dashboard não mistura códigos de folha com códigos de informes.
-- Informes anuais não são mais confundidos com contracheques por uma menção
-  incidental à folha. CNPJs sem pontuação são reconhecidos e normalizados.
+- Comprovantes anuais da RFB não são mais confundidos com contracheques por uma
+  menção incidental à folha. CNPJs sem pontuação são reconhecidos e normalizados.
 - Matrículas numéricas não são tomadas como CPF sem identificação explícita,
   valores de descontos alinhados à direita são classificados pela posição dos
   totais, e o cabeçalho Cargo não é confundido com o nome do contribuinte.
@@ -33,6 +33,10 @@ e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Novos cenários cobrem informe com menção a contracheque, CNPJs sem pontuação,
   matrículas confundidas com CPF, descontos alinhados à direita e cabeçalho de
   cargo adjacente ao nome.
+- Testes sintéticos da terceira revisão cobrem roteamento entre contracheques e
+  outros informes, matrícula de 14 dígitos confundida com CNPJ, cabeçalho
+  Nome Completo e comparação de CPF mascarado com completo. As falhas conhecidas
+  estão marcadas como esperadas estritas, pendentes de correção.
 
 ---
 

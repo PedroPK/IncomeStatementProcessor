@@ -12,7 +12,7 @@ from src.extractor import extract_zip
 from src.dashboard_generator import generate_dashboard_html
 from src.main import _parse_file_map, validate_single_taxpayer
 from src.models import Entry
-from src.parser import parse_file
+from src.parser import parse_accenture, parse_file
 from src.sheets_writer import _build_para_irpf_df, _build_totais_df
 from src.xlsx_writer import _entries_to_df, write_xlsx
 
@@ -24,7 +24,9 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
          separate_cnpj: bool = False, same_line_name: bool = False,
          same_line_reference: bool = False, salary_code: str = '1000',
          employee_id: str = '12345', cpf: str = '', discount_x: int = 480,
-         adjacent_name_header: bool = False, right_align_deductions: bool = False) -> Path:
+         adjacent_name_header: bool = False, right_align_deductions: bool = False,
+         company_header: str = 'Empresa', note: str = '',
+         full_name_header: bool = False) -> Path:
     """Cria um PDF mínimo com texto e colunas posicionados, sem dependências extras."""
     commands: list[str] = []
 
@@ -40,7 +42,7 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
 
     if not blank:
         text(40, 780, title)
-        text(40, 760, 'Empresa')
+        text(40, 760, company_header)
         text(400, 760, 'CNPJ')
         text(40, 745, company)
         if separate_cnpj:
@@ -57,7 +59,9 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
             text(400, 725, 'CNPJ:')
             text(40, 710, company)
             text(400, 710, cnpj)
-            text(40, 690, 'Nome' if adjacent_name_header else 'Nome:')
+            text(40, 690, 'Nome' if adjacent_name_header or full_name_header else 'Nome:')
+            if full_name_header:
+                text(80, 690, 'Completo:')
             text(300, 690, 'Cargo' if adjacent_name_header else 'Matrícula:')
             if same_line_name:
                 text(100, 690, 'PESSOA DE TESTE')
@@ -103,6 +107,8 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         text(40, 415, '1.000,00')
         text(200, 415, '80,00')
         text(400, 415, '1.290,00')
+        if note:
+            text(40, 390, note)
     stream = '\n'.join(commands).encode('ascii')
     objects = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
@@ -524,3 +530,143 @@ def test_payroll_reads_name_under_adjacent_header(tmp_path: Path) -> None:
     path = _pdf(tmp_path / 'folha.pdf', adjacent_name_header=True)
     entries = parse_file(str(path))
     assert {e.nome_contribuinte for e in entries} == {'PESSOA DE TESTE'}
+
+
+@pytest.mark.parametrize('note', [
+    '',
+    pytest.param(
+        'Consulte seu comprovante de rendimentos anual.',
+        marks=pytest.mark.xfail(
+            strict=True, raises=AssertionError,
+            reason='A menção ao comprovante desvia o contracheque para o parser anual.',
+        ),
+    ),
+])
+def test_payroll_with_annual_report_mention_remains_payroll(tmp_path: Path, note: str) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', company_header='RAZAO SOCIAL / NOME', note=note)
+    entries = parse_file(str(path))
+    assert len(entries) == 8
+    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
+    assert sum(e.valor for e in entries if e.tipo_movimento == 'Despesa') == 210
+
+
+@pytest.mark.parametrize('note', [
+    '',
+    pytest.param(
+        'CONTRACHEQUE: consulte seus recibos mensais.\n',
+        marks=pytest.mark.xfail(
+            strict=True, raises=ValueError,
+            reason='Uma seção de contracheque desvia o informe para o parser de folha.',
+        ),
+    ),
+])
+def test_accenture_annual_report_with_payroll_mention(
+    monkeypatch: pytest.MonkeyPatch, note: str,
+) -> None:
+    annual_text = 'INFORME DE RENDIMENTOS\n1. Total dos rendimentos 12.345,67\n' + note
+    expected = parse_accenture('Accenture.pdf', [annual_text], [[]])
+    assert expected
+    page = SimpleNamespace(
+        extract_text=lambda: annual_text,
+        extract_tables=lambda: [],
+        extract_words=lambda: [],
+    )
+    document = MagicMock()
+    document.__enter__.return_value.pages = [page]
+    monkeypatch.setattr('src.parser.pdfplumber.open', lambda _: document)
+
+    try:
+        entries = parse_file('Accenture.pdf')
+    except ValueError as exc:
+        assert 'competência não identificada' in str(exc)
+        raise
+    assert entries == expected
+
+
+@pytest.fixture
+def fourteen_digit_employee_id_entries(tmp_path: Path) -> list[Entry]:
+    first = _pdf(tmp_path / 'primeira.pdf',
+                 title='RECIBO DE PAGAMENTO MATRICULA: 12345678901234')
+    second = _pdf(tmp_path / 'segunda.pdf')
+    return parse_file(str(first)) + parse_file(str(second))
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason='Uma matrícula de 14 dígitos anterior ao CNPJ é confundida com o empregador.',
+)
+def test_payroll_does_not_treat_employee_id_as_cnpj(
+    fourteen_digit_employee_id_entries: list[Entry],
+) -> None:
+    assert {(e.instituicao, e.cnpj_instituicao) for e in fourteen_digit_employee_id_entries} == {
+        ('EMPRESA EXEMPLO LTDA', '00.000.000/0001-00'),
+    }
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason='A matrícula confundida com CNPJ separa o mesmo empregador no resumo.',
+)
+def test_payroll_employee_id_does_not_split_employer_summary(
+    tmp_path: Path, fourteen_digit_employee_id_entries: list[Entry],
+) -> None:
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(fourteen_digit_employee_id_entries, str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
+        assert len(rows) == 1
+        assert rows[0][1:6] == (
+            'EMPRESA EXEMPLO LTDA', 3000, 420, 2580, '00.000.000/0001-00',
+        )
+    finally:
+        workbook.close()
+
+
+@pytest.fixture
+def full_name_header_entries(tmp_path: Path) -> list[Entry]:
+    first = _pdf(tmp_path / 'primeira.pdf', full_name_header=True)
+    second = _pdf(tmp_path / 'segunda.pdf')
+    return parse_file(str(first)) + parse_file(str(second))
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason='O cabeçalho Nome Completo faz o parser truncar o nome do contribuinte.',
+)
+def test_payroll_reads_full_name_header(full_name_header_entries: list[Entry]) -> None:
+    assert {e.nome_contribuinte for e in full_name_header_entries} == {'PESSOA DE TESTE'}
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason='O nome truncado gera conflito entre contracheques do mesmo contribuinte.',
+)
+def test_payroll_full_name_header_does_not_cause_taxpayer_conflict(
+    full_name_header_entries: list[Entry],
+) -> None:
+    assert validate_single_taxpayer(full_name_header_entries)[0]
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason='CPFs mascarado e completo compatíveis são comparados como textos diferentes.',
+)
+def test_payroll_masked_cpf_matches_full_cpf(tmp_path: Path) -> None:
+    masked = _pdf(tmp_path / 'mascarado.pdf', cpf='000.***.***-00')
+    full = _pdf(tmp_path / 'completo.pdf', cpf='000.123.456-00')
+    entries = parse_file(str(masked)) + parse_file(str(full))
+    assert {e.cpf_contribuinte for e in entries} == {'000.***.***-00', '000.123.456-00'}
+    assert validate_single_taxpayer(entries)[0]
+
+
+@pytest.mark.parametrize('masked_cpf', ['001.***.***-00', '000.***.***-01'])
+def test_payroll_masked_cpf_still_detects_incompatible_cpf(
+    tmp_path: Path, masked_cpf: str,
+) -> None:
+    masked = _pdf(tmp_path / 'mascarado.pdf', cpf=masked_cpf)
+    full = _pdf(tmp_path / 'completo.pdf', cpf='000.123.456-00')
+    entries = parse_file(str(masked)) + parse_file(str(full))
+    is_valid, _, conflicts = validate_single_taxpayer(entries)
+    assert not is_valid
+    assert set(conflicts['cpf']) == {masked_cpf, '000.123.456-00'}
