@@ -634,7 +634,10 @@
                     <div class="col-md-3">
                         <div class="card metric-card">
                             <div class="metric-value">{{ total_rendimento_fmt }}</div>
-                            <div class="metric-label">Rendimentos</div>
+                            <div class="metric-label">{% if payroll_entries %}Rendimentos de informes{% else %}Rendimentos{% endif %}</div>
+                            {% if payroll_entries %}
+                            <div class="metric-label">Proventos de contracheques: {{ payroll_income_fmt }}</div>
+                            {% endif %}
                         </div>
                     </div>
                     <div class="col-md-3">
@@ -685,7 +688,45 @@
                     <li class="nav-item">
                         <a class="nav-link" href="#" onclick="switchTab('para-irpf', event)">📝 Para IRPF</a>
                     </li>
+                    {% if payroll_entries %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" onclick="switchTab('contracheques', event)">Contracheques</a>
+                    </li>
+                    {% endif %}
                 </ul>
+
+                {% if payroll_entries %}
+                <div id="contracheques" class="tab-content">
+                    <p>Proventos: <strong>{{ payroll_income_fmt }}</strong> |
+                        Descontos: <strong>{{ payroll_expense_fmt }}</strong> |
+                        Líquido: <strong>{{ payroll_net_fmt }}</strong></p>
+                    <p>Confira os valores com o informe anual antes de declarar o IRPF.
+                        Estes contracheques não são incluídos na aba Para IRPF.</p>
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover" id="table-contracheques">
+                            <thead><tr>
+                                <th>Arquivo</th><th>Instituição</th><th>Competência</th>
+                                <th>Movimento</th><th>Categoria</th><th>Código</th>
+                                <th>Descrição original</th><th class="currency">Valor</th>
+                            </tr></thead>
+                            <tbody>
+                                {% for entry in payroll_entries %}
+                                <tr>
+                                    <td>{{ entry.arquivo | e }}</td>
+                                    <td>{{ entry.instituicao | e }}</td>
+                                    <td>{{ entry.competencia | e }}</td>
+                                    <td>{{ entry.tipo_movimento | e }}</td>
+                                    <td>{{ entry.categoria | e }}</td>
+                                    <td>{{ entry.codigo | e }}</td>
+                                    <td>{{ entry.discriminacao | e }}</td>
+                                    <td class="currency">{{ entry.valor | currency }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endif %}
 
                 <!-- Tab 1: Dados Brutos -->
                 <div id="dados-brutos" class="tab-content active">
@@ -743,6 +784,9 @@
 
                 <!-- Tab 3: Totais -->
                 <div id="totais" class="tab-content">
+                    {% if payroll_entries %}
+                    <p>Totais de informes. Os valores mensais estão na aba Contracheques.</p>
+                    {% endif %}
                     <div class="table-responsive">
                         <table class="table table-striped">
                             <thead>
@@ -952,7 +996,7 @@
                 tbody.innerHTML = '<tr><td colspan="10" class="brutos-no-results">Nenhum resultado para os filtros aplicados.</td></tr>';
                 return;
             }
-            let sub2024 = 0, sub2025 = 0, subRend = 0;
+            let sub2024 = 0, sub2025 = 0, subRend = 0, subPayroll = 0;
             rows.forEach(row => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
@@ -970,17 +1014,27 @@
                 tbody.appendChild(tr);
                 sub2024 += row.v2024 || 0;
                 sub2025 += row.v2025 || 0;
-                subRend += row.rendimento || 0;
+                if (row.tipo_movimento === 'Receita') subPayroll += row.valor || 0;
+                if (!row.tipo_movimento) subRend += row.rendimento || 0;
             });
             const tfootTr = document.createElement('tr');
             tfootTr.className = 'subtotal-row';
             tfootTr.innerHTML = `
-                <td colspan="7" class="subtotal-label">SubTotal (${rows.length} registro${rows.length !== 1 ? 's' : ''})</td>
+                <td colspan="7" class="subtotal-label">SubTotal (${rows.length} registro${rows.length !== 1 ? 's' : ''})${rows.some(row => row.tipo_movimento) ? ' — rendimentos de informes' : ''}</td>
                 <td class="currency">${formatCurrency(sub2024)}</td>
                 <td class="currency">${formatCurrency(sub2025)}</td>
                 <td class="currency">${formatCurrency(subRend)}</td>
             `;
             tfoot.appendChild(tfootTr);
+            if (rows.some(row => row.tipo_movimento)) {
+                const payrollTr = document.createElement('tr');
+                payrollTr.className = 'subtotal-row';
+                payrollTr.innerHTML = `
+                    <td colspan="9" class="subtotal-label">SubTotal de proventos de contracheques</td>
+                    <td class="currency">${formatCurrency(subPayroll)}</td>
+                `;
+                tfoot.appendChild(payrollTr);
+            }
         }
 
         function initDadosBrutosSortFilter() {
@@ -1053,6 +1107,7 @@
             // Tab 3: Totais
             const totais = {};
             mockData.forEach(row => {
+                if (row.tipo_movimento) return;
                 const key = row.grupo + '|' + row.codigo;
                 if (!totais[key]) {
                     totais[key] = {
@@ -1384,6 +1439,7 @@
             let totalGeral = { v2024: 0, v2025: 0, rendimento: 0, irrf: 0 };
             
             mockData.forEach(row => {
+                if (row.tipo_movimento) return;
                 if (!instituicoes[row.instituicao]) {
                     instituicoes[row.instituicao] = {};
                 }

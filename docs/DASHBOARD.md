@@ -24,6 +24,9 @@ Quatro cards destacando os principais totais:
 
 Estilo: Cards com borda esquerda roxa, hover animation, valores em azul (#667eea).
 
+Quando há contracheques, o card de rendimentos mostra separadamente os rendimentos
+dos informes e os proventos dos contracheques; os valores podem se sobrepor.
+
 ### 2. Gráficos Dinâmicos
 
 #### Pie Chart — Distribuição por Instituição (2025)
@@ -53,13 +56,16 @@ XP Previdência:      R$ 26.999,50  (4%)
 
 ### 3. Navegação por Abas (Tabs)
 
-Quatro abas interativas com dados sincronizados com XLSX:
+Quatro abas interativas, além da aba **Contracheques** quando houver rubricas de
+contracheques:
 
 #### Aba 1: Dados Brutos
 - **Conteúdo**: Todas as entradas com 9 colunas principais
 - **Colunas**: Arquivo, Instituição, Seção, Grupo, Código, Descrição, 2024, 2025, Rendimento
 - **Formatação**: Tabela responsiva com hover, moeda formatada
 - **Scroll**: Horizontal automático em telas pequenas
+- **Subtotais**: rendimentos de informes e proventos de contracheques são exibidos
+  separadamente, inclusive ao filtrar as linhas.
 
 #### Aba 2: Resumo
 - **Agregação**: Seção × Instituição
@@ -76,6 +82,7 @@ Quatro abas interativas com dados sincronizados com XLSX:
 - **Colunas**: Grupo, Código, Descrição, 2024, 2025, Rendimento, Total
 - **Linha de Total**: Realçada com fundo roxo (#667eea) e branco
 - **Formato**: Ordenação por Grupo + Código
+- **Escopo**: somente informes; os totais da folha ficam na aba Contracheques.
 
 #### Aba 4: Para IRPF
 - **Organização**: Agrupado por Instituição (alfabético)
@@ -90,6 +97,24 @@ Quatro abas interativas com dados sincronizados com XLSX:
   - `Renda Fixa` (fallback para código 04/02-03 sem discriminacao identificável)
 - Subtotal por instituição em fundo cinza
 - **Total Geral**: Resumo consolidado de todas as instituições
+- Rubricas de contracheques não são incluídas nesta aba; consulte o informe anual
+  antes de declarar o IRPF.
+
+#### Aba 5: Contracheques
+
+Disponível quando o processamento inclui contracheques. Mostra arquivo, instituição,
+competência, movimento, categoria, código, descrição original e valor de cada rubrica.
+Acima da tabela, apresenta os totais de **proventos**, **descontos** e **líquido**
+(proventos menos descontos), somados para todos os contracheques processados.
+O valor de um desconto é exibido nesta aba, mas não é somado como rendimento.
+
+![Aba Contracheques com dados fictícios](./screenshots/contracheque_dashboard.png)
+
+Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
+instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.
+Não há deduplicação: se o mesmo documento for enviado duas vezes, os valores serão
+somados duas vezes. Contracheques e informes anuais podem conter valores sobrepostos;
+não some os totais das duas fontes entre si.
 
 ### 4. Responsividade
 
@@ -135,6 +160,14 @@ O usuário escolhe entre:
 - **Arrastar PDF(s) ou ZIP(s)** — dropzone com suporte a múltiplos arquivos (`.pdf`, `.zip`, `.aspx`, `.asp`, `.xlsx`, `.xls`).
 
 Após clicar em **Processar**, um painel de progresso exibe: estágio atual, percentual, arquivos concluídos, tempo decorrido e ETA.
+
+Para contracheques, selecione a opção de upload e envie os PDFs ou um ZIP de PDFs.
+A imagem abaixo usa apenas arquivos fictícios:
+
+![Seleção de ZIP com contracheques fictícios](./screenshots/contracheque_upload.png)
+
+Consulte [o guia rápido](./QUICK_START.md#contracheques-mensais) para detalhes
+dos layouts e da conferência dos totais.
 
 ### Passo 2 – Visualizar Dashboard
 

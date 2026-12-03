@@ -5,6 +5,41 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.7.9] 2026-12-03
+
+### ✨ Adicionado
+
+- Processamento de contracheques em PDF ou ZIP, com classificação de rubricas,
+  conferência de totais e aba específica no XLSX e no dashboard.
+
+### 🐛 Corrigido
+
+- Rendimentos de informes e proventos de contracheques são totalizados separadamente
+  no dashboard, no XLSX e no Google Sheets, evitando somar fontes sobrepostas.
+- O parser reconhece nome e competência na mesma linha de seus rótulos e identifica
+  o empregador quando o CNPJ está em outra linha.
+- O resumo de contracheques do XLSX distingue empregadores pelo CNPJ; a aba Totais
+  do dashboard não mistura códigos de folha com códigos de informes.
+- Comprovantes anuais da RFB não são mais confundidos com contracheques por uma
+  menção incidental à folha. CNPJs sem pontuação são reconhecidos e normalizados.
+- Matrículas numéricas não são tomadas como CPF sem identificação explícita,
+  valores de descontos alinhados à direita são classificados pela posição dos
+  totais, e o cabeçalho Cargo não é confundido com o nome do contribuinte.
+
+### 🧪 Testes
+
+- Casos sintéticos cobrem separação de totais, identificação de empresas, campos
+  na mesma linha e colisão de códigos no dashboard.
+- Novos cenários cobrem informe com menção a contracheque, CNPJs sem pontuação,
+  matrículas confundidas com CPF, descontos alinhados à direita e cabeçalho de
+  cargo adjacente ao nome.
+- Testes sintéticos da terceira revisão cobrem roteamento entre contracheques e
+  outros informes, matrícula de 14 dígitos confundida com CNPJ, cabeçalho
+  Nome Completo e comparação de CPF mascarado com completo. As falhas conhecidas
+  estão marcadas como esperadas estritas, pendentes de correção.
+
+---
+
 ## [1.7.8] - 2026-05-29
 
 ### ✨ Adicionado
