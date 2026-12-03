@@ -279,6 +279,7 @@ def _write_resumo(wb: Workbook, df: pd.DataFrame) -> None:
 def _write_totais(wb: Workbook, df: pd.DataFrame) -> None:
     ws = wb.create_sheet('Totais')
     ws.freeze_panes = 'A2'
+    df = df[df['Movimento'] == '']
 
     agg = (
         df.groupby(['Seção', 'Grupo', 'Grupo Descrição', 'Código', 'Código Descrição'],
@@ -494,16 +495,20 @@ def _write_contracheques(wb: Workbook, df: pd.DataFrame) -> None:
     ws.freeze_panes = 'A2'
     ws.auto_filter.ref = f'A1:H{len(detail) + 1}'
     row = len(detail) + 4
-    headers = ['Competência', 'Instituição', 'Proventos', 'Descontos', 'Líquido']
+    headers = ['Competência', 'Instituição', 'Proventos', 'Descontos', 'Líquido', 'CNPJ']
     for col, label in enumerate(headers, 1):
         ws.cell(row=row, column=col, value=label)
     _style_header_row(ws, row, len(headers))
-    for (competence, company), group in payroll.groupby(['Competência', 'Instituição']):
+    for (competence, company, cnpj), group in payroll.groupby(
+        ['Competência', 'Instituição', 'CNPJ Instituição']
+    ):
         income = group.loc[group['Movimento'] == 'Receita', 'Valor Rubrica'].sum()
         expense = group.loc[group['Movimento'] == 'Despesa', 'Valor Rubrica'].sum()
         row += 1
-        for col, value in enumerate([competence, company, income, expense, income - expense], 1):
+        for col, value in enumerate(
+            [competence, company, income, expense, income - expense, cnpj], 1
+        ):
             ws.cell(row=row, column=col, value=value)
-            if col >= 3:
+            if 3 <= col <= 5:
                 ws.cell(row=row, column=col).number_format = _BRL_FMT
-    _set_col_widths(ws, [30, 30, 16, 16, 28, 14, 48, 18])
+    _set_col_widths(ws, [30, 30, 16, 16, 28, 20, 48, 18])

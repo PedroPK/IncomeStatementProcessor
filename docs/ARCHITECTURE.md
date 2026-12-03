@@ -163,9 +163,11 @@ ausentes ou divergentes causam erro do arquivo. O pipeline informa a falha e
 continua com os demais arquivos.
 
 O XLSX inclui a aba **Contracheques** quando há rubricas, com detalhes e resumo
-por competência/instituição. O dashboard também tem uma aba específica com totais
-gerais; a aba **Para IRPF** exclui os contracheques. Não há OCR automático nem
-eliminação de arquivos duplicados.
+por competência/instituição/CNPJ. O dashboard também tem uma aba específica com
+totais gerais. O card de rendimentos, os subtotais de Dados Brutos e a aba
+**Totais** separam informes de contracheques; a aba **Para IRPF** exclui os
+contracheques. A aba Totais do Google Sheets também exclui a folha. Não há OCR
+automático nem eliminação de arquivos duplicados.
 
 #### 2.3 Parser de Custódia (`custodia_parser.py`)  ✨ NOVO
 
@@ -275,9 +277,9 @@ A extração usa `_xp_summary_rows()` e `_detect_cnpj_in_block()`. O parser `_pa
 **XLSX Generation:**
 - Aba 1: Dados Brutos (todas as entradas, 23 colunas)
 - Aba 2: Resumo (Seção × Instituição)
-- Aba 3: Totais (Grupo × Código)
+- Aba 3: Totais (Grupo × Código, somente informes)
 - Aba 4: Para IRPF (Agrupado por instituição, com rótulos de renda fixa derivados de `discriminacao`)
-- Aba 5: Contracheques (detalhes e resumo por competência/instituição, quando aplicável)
+- Aba 5: Contracheques (detalhes e resumo por competência/instituição/CNPJ, quando aplicável)
 
 **Rótulos de Renda Fixa (`_renda_fixa_subtype`):**
 

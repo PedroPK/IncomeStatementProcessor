@@ -8,14 +8,18 @@ from openpyxl import load_workbook
 from src.extractor import extract_zip
 from src.dashboard_generator import generate_dashboard_html
 from src.main import _parse_file_map, validate_single_taxpayer
+from src.models import Entry
 from src.parser import parse_file
-from src.sheets_writer import _build_para_irpf_df
+from src.sheets_writer import _build_para_irpf_df, _build_totais_df
 from src.xlsx_writer import _entries_to_df, write_xlsx
 
 
 def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
          reference: str = '03/2026', title: str = 'RECIBO DE PAGAMENTO',
-         blank: bool = False, bonus_description: str = 'Bonus') -> Path:
+         blank: bool = False, bonus_description: str = 'Bonus',
+         company: str = 'EMPRESA EXEMPLO LTDA', cnpj: str = '00.000.000/0001-00',
+         separate_cnpj: bool = False, same_line_name: bool = False,
+         same_line_reference: bool = False, salary_code: str = '1000') -> Path:
     """Cria um PDF mínimo com texto e colunas posicionados, sem dependências extras."""
     commands: list[str] = []
 
@@ -27,8 +31,11 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         text(40, 780, title)
         text(40, 760, 'Empresa')
         text(400, 760, 'CNPJ')
-        text(40, 745, 'EMPRESA EXEMPLO LTDA')
-        text(400, 745, '00.000.000/0001-00')
+        text(40, 745, company)
+        if separate_cnpj:
+            text(400, 735, f'CNPJ: {cnpj}')
+        else:
+            text(400, 745, cnpj)
         if centered:
             text(40, 725, 'ID Global')
             text(150, 725, 'Nome')
@@ -37,15 +44,23 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         else:
             text(40, 725, 'Nome da empresa:')
             text(400, 725, 'CNPJ:')
-            text(40, 710, 'EMPRESA EXEMPLO LTDA')
-            text(400, 710, '00.000.000/0001-00')
+            text(40, 710, company)
+            text(400, 710, cnpj)
             text(40, 690, 'Nome:')
             text(300, 690, 'Matrícula:')
-            text(40, 675, 'PESSOA DE TESTE')
+            if same_line_name:
+                text(100, 690, 'PESSOA DE TESTE')
+                text(40, 675, 'FUNCIONARIO')
+            else:
+                text(40, 675, 'PESSOA DE TESTE')
             text(300, 675, '12345')
-        text(444, 650, 'Ref.' if centered else 'Referência:')
+        text(360 if same_line_reference else 444, 650,
+             'Ref.' if centered else 'Referência:')
         text(505, 650, 'Dt.Pagto.')
-        text(439 if centered else 444, 635, reference)
+        if same_line_reference:
+            text(430, 650, reference)
+        else:
+            text(439 if centered else 444, 635, reference)
         text(500, 635, '31/03/2026')
         text(40, 610, 'Código')
         text(190 if centered else 80, 610, 'Descrição')
@@ -53,7 +68,7 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         text(350, 610, 'Proventos' if centered else 'Provento')
         text(460, 610, 'Descontos' if centered else 'Desconto')
         rows = [
-            ('1000', 'Salário', '30,00', '1.000,00', ''),
+            (salary_code, 'Salário', '30,00', '1.000,00', ''),
             ('3026', bonus_description, '', '300,00', ''),
             ('3300', 'Anuênio', '7,00', '200,00', ''),
             ('/314', 'INSS', '14,00', '', '100,00'),
@@ -166,6 +181,7 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
     assert len(entries) == 16
     assert validate_single_taxpayer(entries)[0]
     assert _build_para_irpf_df(_entries_to_df(entries)).empty
+    assert _build_totais_df(_entries_to_df(entries)).empty
     output = tmp_path / 'resultado.xlsx'
     write_xlsx(entries, str(output))
     workbook = load_workbook(output)
@@ -212,3 +228,148 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
     assert 'Despesa' in table.cells
     assert '2026-03' in table.cells
     assert 'R$ 20,00' in table.cells
+    assert 'R$ 3.000,00' in html
+    assert 'Rendimentos de informes' in html
+
+
+@pytest.fixture
+def annual_and_payroll(tmp_path: Path) -> list[Entry]:
+    path = _pdf(tmp_path / 'mensal.pdf', salary_code='01')
+    payroll = parse_file(str(path))
+    annual = Entry(
+        arquivo='anual.pdf', instituicao='EMPRESA EXEMPLO LTDA',
+        cnpj_instituicao='00.000.000/0001-00', ano_calendario=2026,
+        secao='Rendimentos Tributáveis PJ', grupo='', grupo_desc='',
+        codigo='01', codigo_desc='Rendimentos anuais', rendimento=12000, irrf=1200,
+        nome_contribuinte='PESSOA DE TESTE',
+    )
+    return [annual, *payroll]
+
+
+def test_dashboard_separates_annual_and_monthly_income(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(annual_and_payroll, str(output))
+    html = output.read_text(encoding='utf-8')
+
+    assert 'R$ 13.500,00' not in html
+    assert 'R$ 12.000,00' in html
+    assert 'R$ 1.500,00' in html
+    assert 'Rendimentos de informes' in html
+    assert 'Proventos de contracheques' in html
+
+
+def test_dashboard_annual_only_keeps_income_total(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(annual_and_payroll[:1], str(output))
+    html = output.read_text(encoding='utf-8')
+    assert 'R$ 12.000,00' in html
+    assert 'Proventos de contracheques' not in html
+
+
+def test_workbook_separates_annual_and_monthly_income(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(annual_and_payroll, str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        totals = list(workbook['Totais'].values)
+        total_row = next(row for row in totals if row[0] == 'TOTAL')
+        assert total_row[7] == 12000
+        assert total_row[8] == 1200
+        payroll_rows = list(workbook['Contracheques'].values)
+        assert any(row[:5] == ('2026-03', 'EMPRESA EXEMPLO LTDA', 1500, 210, 1290)
+                   for row in payroll_rows)
+    finally:
+        workbook.close()
+    sheets_totals = _build_totais_df(_entries_to_df(annual_and_payroll))
+    assert sheets_totals['Total Rendimentos'].sum() == 12000
+    assert sheets_totals['Total IRRF'].sum() == 1200
+    assert not sheets_totals['Seção'].str.startswith('Contracheque').any()
+
+
+def test_payroll_separates_companies_with_cnpj_on_another_line(tmp_path: Path) -> None:
+    first = _pdf(tmp_path / 'primeira.pdf', company='EMPRESA ALFA LTDA',
+                 cnpj='00.000.000/0001-00', separate_cnpj=True)
+    second = _pdf(tmp_path / 'segunda.pdf', company='EMPRESA BETA LTDA',
+                  cnpj='11.111.111/0001-11', separate_cnpj=True)
+    entries = parse_file(str(first)) + parse_file(str(second))
+
+    assert {(e.instituicao, e.cnpj_instituicao) for e in entries} == {
+        ('EMPRESA ALFA LTDA', '00.000.000/0001-00'),
+        ('EMPRESA BETA LTDA', '11.111.111/0001-11'),
+    }
+
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(entries, str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        rows = list(workbook['Contracheques'].values)
+        for company in ('EMPRESA ALFA LTDA', 'EMPRESA BETA LTDA'):
+            assert any(row[:5] == ('2026-03', company, 1500, 210, 1290) for row in rows)
+    finally:
+        workbook.close()
+
+
+def test_payroll_groups_same_name_by_cnpj(tmp_path: Path) -> None:
+    first = _pdf(tmp_path / 'primeira.pdf', cnpj='00.000.000/0001-00')
+    second = _pdf(tmp_path / 'segunda.pdf', cnpj='11.111.111/0001-11')
+    output = tmp_path / 'resultado.xlsx'
+    write_xlsx(parse_file(str(first)) + parse_file(str(second)), str(output))
+    workbook = load_workbook(output, data_only=True)
+    try:
+        rows = list(workbook['Contracheques'].values)
+        summaries = [row for row in rows if row[0] == '2026-03']
+        assert len(summaries) == 2
+        assert {row[5] for row in summaries} == {
+            '00.000.000/0001-00', '11.111.111/0001-11',
+        }
+        assert all(row[2:5] == (1500, 210, 1290) for row in summaries)
+    finally:
+        workbook.close()
+
+
+def test_payroll_reads_name_on_same_line_as_label(tmp_path: Path) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', same_line_name=True)
+    entries = parse_file(str(path))
+    assert {e.nome_contribuinte for e in entries} == {'PESSOA DE TESTE'}
+
+
+def test_payroll_reads_reference_on_same_line_as_label(tmp_path: Path) -> None:
+    path = _pdf(tmp_path / 'folha.pdf', same_line_reference=True)
+    entries = parse_file(str(path))
+    assert {e.competencia for e in entries} == {'2026-03'}
+
+
+def test_dashboard_does_not_merge_payroll_and_irpf_codes(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    playwright = pytest.importorskip('playwright.sync_api')
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(annual_and_payroll, str(output))
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.route('https://**/*', lambda route: route.abort())
+            page.goto(output.as_uri(), wait_until='domcontentloaded')
+            rows = page.locator('#tbody-totais tr').all_text_contents()
+            subtotals = page.locator('#tfoot-brutos tr').all_text_contents()
+            page.locator('#dados-brutos input[data-col="secao"]').fill('Contracheque - Proventos')
+            filtered_subtotals = page.locator('#tfoot-brutos tr').all_text_contents()
+        finally:
+            browser.close()
+
+    annual_rows = [row for row in rows if 'Rendimentos anuais' in row]
+    assert len(annual_rows) == 1
+    assert '12.000,00' in annual_rows[0]
+    assert '13.000,00' not in annual_rows[0]
+    assert len(subtotals) == 2
+    assert '12.000,00' in subtotals[0]
+    assert '1.500,00' in subtotals[1]
+    assert '0,00' in filtered_subtotals[0]
+    assert '1.500,00' in filtered_subtotals[1]

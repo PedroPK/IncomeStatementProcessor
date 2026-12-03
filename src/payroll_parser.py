@@ -35,15 +35,24 @@ def _lines(page: Page) -> list[list[dict[str, Any]]]:
 
 
 def _field(lines: list[list[dict[str, Any]]], labels: set[str]) -> str:
-    for i, line in enumerate(lines[:-1]):
+    field_labels = {'nome', 'matricula', 'ref.', 'referencia', 'competencia',
+                    'dt.pagto.', 'cnpj', 'cpf', 'empresa'}
+    for i, line in enumerate(lines):
         for j, word in enumerate(line):
             if _normalized(word['text']).rstrip(':') not in labels:
                 continue
             if j + 1 < len(line) and _normalized(line[j + 1]['text']) == 'da':
                 continue
-            right = line[j + 1]['x0'] if j + 1 < len(line) else float('inf')
-            return clean(' '.join(w['text'] for w in lines[i + 1]
-                                  if word['x0'] < w['x1'] <= right + 2))
+            following = line[j + 1:]
+            boundary = next((k for k, w in enumerate(following)
+                             if w['text'].endswith(':')
+                             or _normalized(w['text']) in field_labels), len(following))
+            if boundary:
+                return clean(' '.join(w['text'] for w in following[:boundary]))
+            if i + 1 < len(lines):
+                right = following[0]['x0'] if following else float('inf')
+                return clean(' '.join(w['text'] for w in lines[i + 1]
+                                      if word['x0'] < w['x1'] <= right + 2))
     return ''
 
 
@@ -82,8 +91,10 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
         company_line = next((line for line in text.splitlines() if find_cnpj(line)), '')
         cnpj = find_cnpj(company_line)
         company = clean(company_line.split(cnpj)[0]) if cnpj else ''
+        company = re.sub(r'\bCNPJ\s*:?\s*$', '', company, flags=re.IGNORECASE).strip()
         company = re.sub(r'^(?:Empresa|Nome da empresa)\s*:\s*', '', company,
                          flags=re.IGNORECASE)
+        company = company or _field(lines, {'empresa'})
         reference = _field(lines, {'ref.', 'referencia', 'competencia'})
         match = re.search(r'\b(0[1-9]|1[0-2])/(\d{4}|\d{2})\b', reference)
         if not match:
@@ -140,7 +151,7 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
                     continue
                 kind = 'Despesa' if word['x0'] >= expense_x - 2 else 'Receita'
                 page_entries.append(Entry(
-                    arquivo=filename, instituicao=company or 'Empregador',
+                    arquivo=filename, instituicao=company or cnpj or 'Empregador',
                     cnpj_instituicao=cnpj, ano_calendario=year_number,
                     secao='Contracheque - ' + ('Descontos' if kind == 'Despesa' else 'Proventos'),
                     grupo='', grupo_desc='', codigo=code, codigo_desc=category,

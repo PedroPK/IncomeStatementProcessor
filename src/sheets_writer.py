@@ -123,6 +123,7 @@ def _build_resumo_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _build_totais_df(df: pd.DataFrame) -> pd.DataFrame:
+    df = df[df['Movimento'] == '']
     agg = (
         df.groupby(['Seção', 'Grupo', 'Grupo Descrição', 'Código', 'Código Descrição'],
                    as_index=False)

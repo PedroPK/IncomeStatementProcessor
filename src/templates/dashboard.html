@@ -634,7 +634,10 @@
                     <div class="col-md-3">
                         <div class="card metric-card">
                             <div class="metric-value">{{ total_rendimento_fmt }}</div>
-                            <div class="metric-label">Rendimentos</div>
+                            <div class="metric-label">{% if payroll_entries %}Rendimentos de informes{% else %}Rendimentos{% endif %}</div>
+                            {% if payroll_entries %}
+                            <div class="metric-label">Proventos de contracheques: {{ payroll_income_fmt }}</div>
+                            {% endif %}
                         </div>
                     </div>
                     <div class="col-md-3">
@@ -781,6 +784,9 @@
 
                 <!-- Tab 3: Totais -->
                 <div id="totais" class="tab-content">
+                    {% if payroll_entries %}
+                    <p>Totais de informes. Os valores mensais estão na aba Contracheques.</p>
+                    {% endif %}
                     <div class="table-responsive">
                         <table class="table table-striped">
                             <thead>
@@ -990,7 +996,7 @@
                 tbody.innerHTML = '<tr><td colspan="10" class="brutos-no-results">Nenhum resultado para os filtros aplicados.</td></tr>';
                 return;
             }
-            let sub2024 = 0, sub2025 = 0, subRend = 0;
+            let sub2024 = 0, sub2025 = 0, subRend = 0, subPayroll = 0;
             rows.forEach(row => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
@@ -1008,17 +1014,27 @@
                 tbody.appendChild(tr);
                 sub2024 += row.v2024 || 0;
                 sub2025 += row.v2025 || 0;
-                subRend += row.rendimento || 0;
+                if (row.tipo_movimento === 'Receita') subPayroll += row.valor || 0;
+                if (!row.tipo_movimento) subRend += row.rendimento || 0;
             });
             const tfootTr = document.createElement('tr');
             tfootTr.className = 'subtotal-row';
             tfootTr.innerHTML = `
-                <td colspan="7" class="subtotal-label">SubTotal (${rows.length} registro${rows.length !== 1 ? 's' : ''})</td>
+                <td colspan="7" class="subtotal-label">SubTotal (${rows.length} registro${rows.length !== 1 ? 's' : ''})${rows.some(row => row.tipo_movimento) ? ' — rendimentos de informes' : ''}</td>
                 <td class="currency">${formatCurrency(sub2024)}</td>
                 <td class="currency">${formatCurrency(sub2025)}</td>
                 <td class="currency">${formatCurrency(subRend)}</td>
             `;
             tfoot.appendChild(tfootTr);
+            if (rows.some(row => row.tipo_movimento)) {
+                const payrollTr = document.createElement('tr');
+                payrollTr.className = 'subtotal-row';
+                payrollTr.innerHTML = `
+                    <td colspan="9" class="subtotal-label">SubTotal de proventos de contracheques</td>
+                    <td class="currency">${formatCurrency(subPayroll)}</td>
+                `;
+                tfoot.appendChild(payrollTr);
+            }
         }
 
         function initDadosBrutosSortFilter() {
@@ -1091,6 +1107,7 @@
             // Tab 3: Totais
             const totais = {};
             mockData.forEach(row => {
+                if (row.tipo_movimento) return;
                 const key = row.grupo + '|' + row.codigo;
                 if (!totais[key]) {
                     totais[key] = {

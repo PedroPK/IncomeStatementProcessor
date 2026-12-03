@@ -91,7 +91,8 @@ proventos/descontos e totais. Os layouts de recibo Accenture foram validados.
 As rubricas são classificadas, por exemplo, como Salário, Bônus, Anuênio,
 Previdência, INSS, IRRF e Plano de Saúde (Dental); descrições não reconhecidas
 permanecem em **Outros**. Os valores mensais não são lançados na aba **Para IRPF**:
-confira o informe anual antes de declarar. O processamento não elimina documentos
+confira o informe anual antes de declarar. Os totais de informes e de contracheques
+são apresentados separadamente, pois podem se sobrepor. O processamento não elimina documentos
 duplicados, portanto verifique os arquivos enviados antes de somar os valores.
 
 ![Seleção de ZIP de contracheques com dados fictícios](docs/screenshots/contracheque_upload.png)

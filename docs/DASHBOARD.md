@@ -24,6 +24,9 @@ Quatro cards destacando os principais totais:
 
 Estilo: Cards com borda esquerda roxa, hover animation, valores em azul (#667eea).
 
+Quando há contracheques, o card de rendimentos mostra separadamente os rendimentos
+dos informes e os proventos dos contracheques; os valores podem se sobrepor.
+
 ### 2. Gráficos Dinâmicos
 
 #### Pie Chart — Distribuição por Instituição (2025)
@@ -61,6 +64,8 @@ contracheques:
 - **Colunas**: Arquivo, Instituição, Seção, Grupo, Código, Descrição, 2024, 2025, Rendimento
 - **Formatação**: Tabela responsiva com hover, moeda formatada
 - **Scroll**: Horizontal automático em telas pequenas
+- **Subtotais**: rendimentos de informes e proventos de contracheques são exibidos
+  separadamente, inclusive ao filtrar as linhas.
 
 #### Aba 2: Resumo
 - **Agregação**: Seção × Instituição
@@ -77,6 +82,7 @@ contracheques:
 - **Colunas**: Grupo, Código, Descrição, 2024, 2025, Rendimento, Total
 - **Linha de Total**: Realçada com fundo roxo (#667eea) e branco
 - **Formato**: Ordenação por Grupo + Código
+- **Escopo**: somente informes; os totais da folha ficam na aba Contracheques.
 
 #### Aba 4: Para IRPF
 - **Organização**: Agrupado por Instituição (alfabético)
@@ -104,10 +110,11 @@ O valor de um desconto é exibido nesta aba, mas não é somado como rendimento.
 
 ![Aba Contracheques com dados fictícios](./screenshots/contracheque_dashboard.png)
 
-Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência e
-instituição. Não há deduplicação: se o mesmo documento for enviado duas vezes, os
-valores serão somados duas vezes. Contracheques e informes anuais podem conter
-valores sobrepostos; não interprete o total geral como automaticamente deduplicado.
+Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
+instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.
+Não há deduplicação: se o mesmo documento for enviado duas vezes, os valores serão
+somados duas vezes. Contracheques e informes anuais podem conter valores sobrepostos;
+não some os totais das duas fontes entre si.
 
 ### 4. Responsividade
 

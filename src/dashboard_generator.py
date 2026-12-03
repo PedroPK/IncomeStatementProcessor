@@ -256,7 +256,7 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     # Calculate metrics
     total_2024 = sum(e.valor_2024 for e in entries)
     total_2025 = sum(e.valor_2025 for e in entries)
-    total_rendimento = sum(e.rendimento for e in entries)
+    total_rendimento = sum(e.rendimento for e in entries if not e.tipo_movimento)
     total_irrf = sum(e.irrf for e in entries)
     payroll_entries = [e for e in entries if e.tipo_movimento]
     payroll_income = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Receita')

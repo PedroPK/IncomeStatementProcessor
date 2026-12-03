@@ -5,6 +5,29 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### ✨ Adicionado
+
+- Processamento de contracheques em PDF ou ZIP, com classificação de rubricas,
+  conferência de totais e aba específica no XLSX e no dashboard.
+
+### 🐛 Corrigido
+
+- Rendimentos de informes e proventos de contracheques são totalizados separadamente
+  no dashboard, no XLSX e no Google Sheets, evitando somar fontes sobrepostas.
+- O parser reconhece nome e competência na mesma linha de seus rótulos e identifica
+  o empregador quando o CNPJ está em outra linha.
+- O resumo de contracheques do XLSX distingue empregadores pelo CNPJ; a aba Totais
+  do dashboard não mistura códigos de folha com códigos de informes.
+
+### 🧪 Testes
+
+- Casos sintéticos cobrem separação de totais, identificação de empresas, campos
+  na mesma linha e colisão de códigos no dashboard.
+
+---
+
 ## [1.7.8] - 2026-05-29
 
 ### ✨ Adicionado
