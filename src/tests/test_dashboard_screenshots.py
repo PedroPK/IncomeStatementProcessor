@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
 from src.dashboard_generator import generate_dashboard_html
+from src.models import Entry
 from .test_integration import MOCK_ENTRIES
 
 
@@ -56,7 +57,9 @@ async def take_dashboard_screenshots():
         print(f"\n📱 Opening dashboard at {dashboard_url}")
         await page.goto(dashboard_url, wait_until='networkidle')
         
-        # Wait for charts to render
+        await page.locator('details.summary-section').evaluate(
+            '(element) => { element.open = true; }'
+        )
         await page.wait_for_selector('#chartInstitution', timeout=5000)
         print("   ✅ Dashboard loaded and charts rendered")
         
@@ -175,6 +178,97 @@ async def take_dashboard_screenshots():
     print("=" * 70 + "\n")
 
 
+def _payroll_screenshot_entries() -> list[Entry]:
+    annual_entry = Entry(
+        arquivo='informe_sintetico.pdf',
+        instituicao='Banco Fictício S.A.',
+        cnpj_instituicao='00.000.000/0000-00',
+        ano_calendario=2025,
+        secao='Rendimentos Tributáveis PJ',
+        grupo='',
+        grupo_desc='',
+        codigo='01',
+        codigo_desc='Rendimentos recebidos de pessoa jurídica',
+        rendimento=12000,
+    )
+    payroll_rows = [
+        ('1000', 'Salário', 'Salário', 'Receita', 5000),
+        ('3026', 'Bônus', 'Bônus', 'Receita', 750),
+        ('3300', 'Férias', 'Férias', 'Receita', 500),
+        ('2000', 'DESCONTO ADIANTAMENTO QUINZENAL', 'Adiantamento', 'Receita', 600),
+        ('P001', 'Prov Contr. INSS rec. leg', 'Provisão de INSS', 'Receita', 120),
+        ('/314', 'Contr. INSS Remuneração', 'INSS', 'Despesa', 700),
+        ('/401', 'IRRF', 'IRRF', 'Despesa', 450),
+        ('B001', 'Desconto Celebrating perf', 'Desconto de Bônus', 'Despesa', 75),
+        ('F001', 'Férias - imp', 'Imposto sobre Férias', 'Despesa', 50),
+        ('A001', 'Adiantamento pago', 'Desconto de Adiantamento', 'Despesa', 300),
+    ]
+    payroll_entries = [
+        Entry(
+            arquivo='contracheque_sintetico.pdf',
+            instituicao='EMPRESA FICTÍCIA LTDA',
+            cnpj_instituicao='00.000.000/0000-00',
+            ano_calendario=2026,
+            secao='Contracheque - Proventos' if movement == 'Receita'
+            else 'Contracheque - Descontos',
+            grupo='',
+            grupo_desc='',
+            codigo=code,
+            codigo_desc=category,
+            discriminacao=description,
+            competencia='2026-03',
+            tipo_movimento=movement,
+            categoria=category,
+            valor=value,
+            rendimento=value if movement == 'Receita' else 0,
+        )
+        for code, description, category, movement, value in payroll_rows
+    ]
+    return [annual_entry, *payroll_entries]
+
+
+async def take_payroll_screenshots():
+    """Capture each Contracheques subtab using synthetic payroll entries."""
+    screenshots_dir = Path('docs/screenshots')
+    screenshots_dir.mkdir(parents=True, exist_ok=True)
+
+    dashboard_path = Path(tempfile.gettempdir()) / 'payroll_dashboard_temp.html'
+    generate_dashboard_html(_payroll_screenshot_entries(), str(dashboard_path))
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        page = await browser.new_page(viewport={'width': 1440, 'height': 1000})
+        await page.goto(dashboard_path.as_uri(), wait_until='networkidle')
+        await page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+
+        payroll_panel = page.locator('#contracheques')
+        await payroll_panel.wait_for(state='visible')
+        await payroll_panel.screenshot(
+            path=str(screenshots_dir / 'contracheque_dashboard.png')
+        )
+
+        await page.locator(
+            '.payroll-subnav a[onclick*="contracheques-agrupados"]'
+        ).click()
+        await page.locator('#contracheques-agrupados').wait_for(state='visible')
+        await payroll_panel.screenshot(
+            path=str(screenshots_dir / 'contracheque_dados_agrupados.png')
+        )
+
+        await page.locator(
+            '.payroll-subnav a[onclick*="contracheques-graficos"]'
+        ).click()
+        await page.locator('#contracheques-graficos').wait_for(state='visible')
+        await page.wait_for_function(
+            '() => document.querySelector("#chartPayrollIncome").width > 0 '
+            '&& document.querySelector("#chartPayrollExpense").width > 0'
+        )
+        await payroll_panel.screenshot(
+            path=str(screenshots_dir / 'contracheque_graficos.png')
+        )
+        await browser.close()
+
+
 async def take_stepper_screenshots():
     """
     Generate the stepper/initial-screen HTML and capture screenshots showing
@@ -251,4 +345,5 @@ async def take_stepper_screenshots():
 
 if __name__ == '__main__':
     asyncio.run(take_dashboard_screenshots())
+    asyncio.run(take_payroll_screenshots())
     asyncio.run(take_stepper_screenshots())

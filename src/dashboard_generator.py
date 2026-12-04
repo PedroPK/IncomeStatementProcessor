@@ -261,6 +261,21 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     payroll_entries = [e for e in entries if e.tipo_movimento]
     payroll_income = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Receita')
     payroll_expense = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Despesa')
+    payroll_categories: dict[str, dict[str, float]] = {'Receita': {}, 'Despesa': {}}
+    for entry in payroll_entries:
+        category = entry.categoria or 'Outros'
+        if category in {'Salário', 'Adiantamento'}:
+            category = 'Salário + Adiantamento'
+        totals = payroll_categories[entry.tipo_movimento]
+        totals[category] = totals.get(category, 0.0) + entry.valor
+    payroll_income_categories = [
+        {'categoria': category, 'valor': value}
+        for category, value in sorted(payroll_categories['Receita'].items())
+    ]
+    payroll_expense_categories = [
+        {'categoria': category, 'valor': value}
+        for category, value in sorted(payroll_categories['Despesa'].items())
+    ]
     
     # Render HTML via Jinja2 template
     _template_dir = Path(__file__).parent / 'templates'
@@ -283,6 +298,10 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
         payroll_income_fmt=format_currency(payroll_income),
         payroll_expense_fmt=format_currency(payroll_expense),
         payroll_net_fmt=format_currency(payroll_income - payroll_expense),
+        payroll_income_categories=payroll_income_categories,
+        payroll_expense_categories=payroll_expense_categories,
+        payroll_income_chart_json=json.dumps(payroll_income_categories),
+        payroll_expense_chart_json=json.dumps(payroll_expense_categories),
     )
     
     # Write to file

@@ -5,6 +5,32 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.8.0] 2026-12-04
+
+### ✨ Adicionado
+
+- A aba Contracheques ganhou sub-abas de Dados Brutos, Dados Agrupados e Gráficos,
+  com totais por categoria e gráficos de pizza separados para receitas e despesas.
+- Regras configuráveis de contracheque em `config.toml`: descontos podem ser
+  ignorados por descrição, e descrições específicas podem ser contabilizadas como
+  Receita mesmo quando aparecem na coluna de descontos.
+
+### 🧪 Testes
+
+- Testes cobrem descrições configuráveis para ignorar descontos e promover uma
+  rubrica a Receita, mantendo a validação dos totais pelas colunas originais.
+- Capturas sintéticas cobrem as três sub-abas de contracheques.
+
+### 📚 Documentação e screenshots
+
+- Documentação da aba Contracheques e de suas regras de classificação atualizada.
+- Capturas sintéticas regeneradas para Dados Brutos, Dados Agrupados e Gráficos.
+- Gerador de screenshots corrigido para expandir a seção de gráficos antes da captura.
+- Criado `.github/copilot-instructions.md` para manter documentação, changelog e
+  screenshots sincronizados em futuras alterações.
+
+---
+
 ## [1.7.9] 2026-12-03
 
 ### ✨ Adicionado

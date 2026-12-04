@@ -102,13 +102,29 @@ contracheques:
 
 #### Aba 5: Contracheques
 
-Disponível quando o processamento inclui contracheques. Mostra arquivo, instituição,
-competência, movimento, categoria, código, descrição original e valor de cada rubrica.
-Acima da tabela, apresenta os totais de **proventos**, **descontos** e **líquido**
-(proventos menos descontos), somados para todos os contracheques processados.
-O valor de um desconto é exibido nesta aba, mas não é somado como rendimento.
+Disponível quando o processamento inclui contracheques. Apresenta os totais de
+**proventos**, **descontos** e **líquido** (proventos menos descontos), com três
+sub-abas:
 
-![Aba Contracheques com dados fictícios](./screenshots/contracheque_dashboard.png)
+- **Dados Brutos**: arquivo, instituição, competência, movimento, categoria, código,
+  descrição original e valor de cada rubrica.
+- **Dados Agrupados**: totais por categoria, em tabelas separadas para receitas e
+  despesas. Salários e adiantamentos classificados como proventos são consolidados
+  em uma categoria; descontos de bônus, férias e adiantamento recebem rótulos próprios.
+  Provisões de INSS em Proventos aparecem como **Provisão de INSS**, distintas das
+  rubricas de INSS em Despesas.
+- **Gráficos**: gráficos de pizza independentes para a distribuição por categoria das
+  receitas e das despesas.
+
+O valor de um desconto é exibido na aba Contracheques, mas não é somado como rendimento.
+
+As capturas abaixo usam somente dados sintéticos:
+
+![Contracheques — Dados Brutos](./screenshots/contracheque_dashboard.png)
+
+![Contracheques — Dados Agrupados](./screenshots/contracheque_dados_agrupados.png)
+
+![Contracheques — Gráficos](./screenshots/contracheque_graficos.png)
 
 Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
 instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.
@@ -418,7 +434,23 @@ new Chart(document.getElementById('chartTimeline'), {
 [output]
 xlsx_path = "output/informes_rendimentos.xlsx"
 dashboard_path = "output/dashboard.html"  # novo em v1.0.1
+
+[payroll]
+ignored_deduction_descriptions = [
+  "Fé - imp-leg",
+  "INSS desc. férias - leg",
+]
+revenue_override_descriptions = [
+  "DESCONTO ADIANTAMENTO QUINZENAL",
+]
 ```
+
+As descrições de contracheque são comparadas sem diferenciar maiúsculas/minúsculas
+ou acentos; os valores configurados são trechos que devem aparecer na descrição.
+As rubricas da primeira lista são ignoradas somente quando estão na coluna de
+descontos. As da segunda lista são contabilizadas como receitas mesmo quando aparecem
+nessa coluna. Os totais impressos no PDF continuam sendo validados com base nas colunas
+originais antes da aplicação dessas regras.
 
 ### Variáveis de Ambiente (Futuro)
 
