@@ -85,8 +85,8 @@ Seleção de um ZIP de contracheques no passo 1, usando nome e arquivo fictício
 
 ### Aba "Contracheques" — Dados Brutos
 
-Detalhes das rubricas e totais de proventos, descontos e líquido, produzidos a
-partir de um PDF sintético, sem informações pessoais.
+Navegação, filtros e ordenação das rubricas, com totais de proventos, descontos e
+líquido, usando entradas fictícias, sem informações pessoais.
 
 ![Aba Contracheques](contracheque_dashboard.png)
 
@@ -101,6 +101,12 @@ Receitas e despesas totalizadas por categoria, usando somente dados sintéticos.
 Gráficos de pizza separados para receitas e despesas.
 
 ![Gráficos de contracheques](contracheque_graficos.png)
+
+### Aba "Contracheques" — Receitas e Descontos por Mês
+
+Comparação mensal de receitas e descontos com dados sintéticos.
+
+![Receitas e descontos por mês](contracheque_mensal.png)
 
 ### Aba "Resumo"
 Visualização consolidada dos dados organizados por seção e instituição.
@@ -191,9 +197,9 @@ Os screenshots são capturados com dados mock definidos em `src/tests/test_dashb
 - **Valores**: Simulam dados reais de informes de rendimentos
 - **Formato**: HTML com Bootstrap 5.3 + Chart.js + Dark Mode
 
-As três imagens de contracheques são geradas por `take_payroll_screenshots()` com
+As quatro imagens de contracheques são geradas por `take_payroll_screenshots()` com
 entradas `Entry` fictícias. Elas mostram os dados brutos, o resumo agrupado e os
-gráficos sem depender de PDFs ou dados financeiros reais.
+gráficos por categoria e por mês sem depender de PDFs ou dados financeiros reais.
 
 ## 📖 Documentação Relacionada
 

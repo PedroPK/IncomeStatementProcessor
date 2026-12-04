@@ -71,7 +71,9 @@ A leitura reconhece recibos de pagamento, holerites e demonstrativos com texto
 selecionável, competência
 (`Ref.`, `Referência` ou `Competência` no formato `MM/AA` ou `MM/AAAA`),
 coluna de descrição, colunas de Proventos/Provento/Vencimentos e Descontos/Desconto,
-e totais por página. Os dois layouts de recibo Accenture foram validados, incluindo 13º;
+e totais por página, inclusive quando o documento também apresenta um total líquido.
+O CPF é mostrado no dashboard quando extraído de algum dos documentos processados.
+Os dois layouts de recibo Accenture foram validados, incluindo 13º;
 outros layouts podem não ser reconhecidos.
 
 As rubricas são separadas em receitas e despesas pela posição nas colunas, e

@@ -248,9 +248,11 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     nome_contribuinte = ""
     cpf_contribuinte = ""
     for entry in entries:
-        if entry.nome_contribuinte or entry.cpf_contribuinte:
-            nome_contribuinte = entry.nome_contribuinte or ""
-            cpf_contribuinte = entry.cpf_contribuinte or ""
+        if not nome_contribuinte and entry.nome_contribuinte:
+            nome_contribuinte = entry.nome_contribuinte
+        if not cpf_contribuinte and entry.cpf_contribuinte:
+            cpf_contribuinte = entry.cpf_contribuinte
+        if nome_contribuinte and cpf_contribuinte:
             break
 
     # Calculate metrics

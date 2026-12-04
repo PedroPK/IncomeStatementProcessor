@@ -1,4 +1,5 @@
 """Contracheques sintéticos, sem dados pessoais ou documentos reais."""
+from dataclasses import replace
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -28,7 +29,8 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
          company_header: str = 'Empresa', note: str = '',
          full_name_header: bool = False,
          payroll_rows: list[tuple[str, str, str, str, str]] | None = None,
-         expense_total: str = '210,00') -> Path:
+         expense_total: str = '210,00',
+         three_column_totals: bool = False) -> Path:
     """Cria um PDF mínimo com texto e colunas posicionados, sem dependências extras."""
     commands: list[str] = []
 
@@ -100,9 +102,15 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
             for x, value in zip((40, 80, 290, 365, deduction_position(row[4])), row):
                 if value:
                     text(x, 590 - i * 15, value)
-        text(240, 450, 'Total')
-        text(365, 450, total)
-        text(deduction_position(expense_total), 450, expense_total)
+        if three_column_totals:
+            text(40, 450, 'Total')
+            text(169, 450, total)
+            text(349, 450, expense_total)
+            text(523, 450, '1.290,00')
+        else:
+            text(240, 450, 'Total')
+            text(365, 450, total)
+            text(deduction_position(expense_total), 450, expense_total)
         text(40, 430, 'Base INSS')
         text(200, 430, 'FGTS mês')
         text(400, 430, 'Pagamento Líquido')
@@ -156,6 +164,20 @@ def test_payroll_columns_and_metadata(tmp_path: Path, centered: bool) -> None:
     assert all(e.competencia == '2026-03' and e.ano_calendario == 2026 for e in entries)
     assert all(e.nome_contribuinte == 'PESSOA DE TESTE' for e in entries)
     assert all(e.instituicao == 'EMPRESA EXEMPLO LTDA' for e in entries)
+
+
+def test_payroll_three_column_totals_extracts_early_competence_and_cpf(
+    tmp_path: Path,
+) -> None:
+    path = _pdf(
+        tmp_path / 'folha.pdf', reference='01/2026', cpf='123.456.789-10',
+        three_column_totals=True,
+    )
+    entries = parse_file(str(path))
+
+    assert entries
+    assert {entry.competencia for entry in entries} == {'2026-01'}
+    assert {entry.cpf_contribuinte for entry in entries} == {'123.456.789-10'}
 
 
 def test_payroll_classifies_income_and_deduction_categories_by_column(tmp_path: Path) -> None:
@@ -362,7 +384,7 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
 
     table = PayrollTable()
     table.feed(html)
-    assert table.rows == 17
+    assert table.rows == 18
     assert 'Despesa' in table.cells
     assert '2026-03' in table.cells
     assert 'R$ 20,00' in table.cells
@@ -429,6 +451,22 @@ def test_dashboard_groups_payroll_categories_and_renders_separate_charts(
         r'<td>Previdência</td>\s*<td class="currency">R\$ 30,00</td>',
         html,
     )
+
+
+def test_dashboard_uses_cpf_from_later_entry_when_first_has_none(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    first = annual_and_payroll[0]
+    later = replace(
+        first, arquivo='mensal.pdf', nome_contribuinte='',
+        cpf_contribuinte='123.456.789-10',
+    )
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html([first, later], str(output))
+
+    html = output.read_text(encoding='utf-8')
+    assert '123.456.789-10' in html
+    assert 'Não informado' not in html
 
 
 def test_dashboard_annual_only_keeps_income_total(
@@ -544,6 +582,90 @@ def test_dashboard_does_not_merge_payroll_and_irpf_codes(
     assert '1.500,00' in subtotals[1]
     assert '0,00' in filtered_subtotals[0]
     assert '1.500,00' in filtered_subtotals[1]
+
+
+def test_payroll_dashboard_filters_and_sorts_each_raw_column(tmp_path: Path) -> None:
+    playwright = pytest.importorskip('playwright.sync_api')
+    entries = [
+        Entry(
+            arquivo=filename, instituicao=institution, cnpj_instituicao='00.000.000/0000-00',
+            ano_calendario=2026, secao='Contracheque', grupo='', grupo_desc='',
+            codigo=code, codigo_desc=category, competencia=month, tipo_movimento=movement,
+            categoria=category, discriminacao=description, valor=value,
+            rendimento=value if movement == 'Receita' else 0,
+        )
+        for filename, institution, month, movement, category, code, description, value in [
+            ('zeta.pdf', 'Zeta', '2026-03', 'Receita', 'Salário', '3', 'Zeta', 1000),
+            ('alfa.pdf', 'Alfa', '2026-01', 'Despesa', 'INSS', '1', 'Alfa', 2),
+            ('beta.pdf', 'Beta', '2026-02', 'Receita', 'Bônus', '2', 'Beta', 10),
+        ]
+    ]
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(entries, str(output))
+
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.route('https://**/*', lambda route: route.abort())
+            page.goto(output.as_uri(), wait_until='domcontentloaded')
+            page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+            assert '🧾 Contracheques' in page.locator(
+                '#dashboard-tabs a[onclick*="contracheques"]'
+            ).inner_text()
+            table = page.locator('#table-contracheques')
+            headers = table.locator('th.sortable')
+            assert headers.evaluate_all('(items) => items.map(item => item.dataset.col)') == [
+                'instituicao', 'competencia', 'tipo_movimento', 'categoria',
+                'codigo', 'discriminacao', 'valor', 'arquivo',
+            ]
+            cases = [
+                ('instituicao', 'ALFA', ['Alfa', 'Beta', 'Zeta']),
+                ('competencia', '2026-01', ['2026-01', '2026-02', '2026-03']),
+                ('tipo_movimento', 'despesa', ['Despesa', 'Receita', 'Receita']),
+                ('categoria', 'inss', ['Bônus', 'INSS', 'Salário']),
+                ('codigo', '1', ['1', '2', '3']),
+                ('discriminacao', 'alfa', ['Alfa', 'Beta', 'Zeta']),
+                ('valor', '<10', ['R$ 2,00', 'R$ 10,00', 'R$ 1.000,00']),
+                ('arquivo', 'alfa.pdf', ['alfa.pdf', 'beta.pdf', 'zeta.pdf']),
+            ]
+            for index, (column, filter_value, ascending) in enumerate(cases):
+                header = table.locator(f'th.sortable[data-col="{column}"]')
+                cells = table.locator(f'tbody tr:not([hidden]) td:nth-child({index + 1})')
+                header.click()
+                assert cells.all_text_contents() == ascending
+                assert header.get_attribute('aria-sort') == 'ascending'
+                header.click()
+                assert cells.all_text_contents() == ascending[::-1]
+                assert header.get_attribute('aria-sort') == 'descending'
+                field = table.locator(f'input[data-col="{column}"]')
+                field.fill(filter_value)
+                assert cells.count() == 1
+                field.fill('')
+
+            table.locator('input[data-col="tipo_movimento"]').fill('receita')
+            table.locator('input[data-col="valor"]').fill('>=1.000,00')
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            assert 'zeta.pdf' in table.locator('tbody tr:not([hidden])').inner_text()
+            table.locator('input[data-col="arquivo"]').fill('inexistente')
+            assert 'Nenhum resultado' in table.locator('tbody tr:not([hidden])').inner_text()
+            table.locator('input[data-col="arquivo"]').fill('')
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            assert 'R$ 1.010,00' in page.locator('#contracheques > p').first.inner_text()
+            page.locator('#dashboard-tabs a[onclick*="dados-brutos"]').click()
+            page.locator('#dados-brutos input[data-col="rendimento"]').fill('>=1.000,00')
+            assert page.locator('#tbody-brutos tr').count() == 1
+            assert 'zeta.pdf' in page.locator('#tbody-brutos').inner_text()
+            page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            header = headers.first
+            header.focus()
+            header.press('Enter')
+            assert header.get_attribute('aria-sort') == 'ascending'
+            header.press('Space')
+            assert header.get_attribute('aria-sort') == 'descending'
+        finally:
+            browser.close()
 
 
 @pytest.mark.parametrize('mention', [

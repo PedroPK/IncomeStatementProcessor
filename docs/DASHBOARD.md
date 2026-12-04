@@ -103,11 +103,15 @@ contracheques:
 #### Aba 5: Contracheques
 
 Disponível quando o processamento inclui contracheques. Apresenta os totais de
-**proventos**, **descontos** e **líquido** (proventos menos descontos), com três
+**proventos**, **descontos** e **líquido** (proventos menos descontos), com quatro
 sub-abas:
 
-- **Dados Brutos**: arquivo, instituição, competência, movimento, categoria, código,
-  descrição original e valor de cada rubrica.
+- **Dados Brutos**: instituição, competência, movimento, categoria, código,
+  descrição original, valor e arquivo de cada rubrica. Clique no cabeçalho para
+  ordenar a coluna e use os campos abaixo para combinar filtros; textos são
+  comparados sem diferenciar maiúsculas de minúsculas. No valor, use por exemplo
+  `>1000`, `<=500`, `=100` ou `1.000,50` (equivale a `>=1.000,50`).
+  Os filtros não alteram os totais gerais, os dados agrupados ou os gráficos.
 - **Dados Agrupados**: totais por categoria, em tabelas separadas para receitas e
   despesas. Salários e adiantamentos classificados como proventos são consolidados
   em uma categoria; descontos de bônus, férias e adiantamento recebem rótulos próprios.
@@ -115,6 +119,10 @@ sub-abas:
   rubricas de INSS em Despesas.
 - **Gráficos**: gráficos de pizza independentes para a distribuição por categoria das
   receitas e das despesas.
+- **Receitas e Descontos por Mês**: gráfico de barras com os totais por competência,
+  somados entre instituições e ordenados cronologicamente. Exibe apenas meses com
+  rubricas; quando um tipo de movimento não ocorre no mês, seu total é zero.
+  Rubricas sem competência válida não aparecem no gráfico e são informadas na subaba.
 
 O valor de um desconto é exibido na aba Contracheques, mas não é somado como rendimento.
 
@@ -125,6 +133,8 @@ As capturas abaixo usam somente dados sintéticos:
 ![Contracheques — Dados Agrupados](./screenshots/contracheque_dados_agrupados.png)
 
 ![Contracheques — Gráficos](./screenshots/contracheque_graficos.png)
+
+![Contracheques — Receitas e Descontos por Mês](./screenshots/contracheque_mensal.png)
 
 Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
 instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.

@@ -13,6 +13,7 @@ Screenshots are saved to docs/screenshots/ for use in documentation.
 
 import asyncio
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from playwright.async_api import async_playwright
 from src.dashboard_generator import generate_dashboard_html
@@ -224,7 +225,15 @@ def _payroll_screenshot_entries() -> list[Entry]:
         )
         for code, description, category, movement, value in payroll_rows
     ]
-    return [annual_entry, *payroll_entries]
+    additional_months = [
+        replace(
+            entry, competencia=month, valor=round(entry.valor * factor, 2),
+            rendimento=round(entry.rendimento * factor, 2),
+        )
+        for month, factor in [('2026-01', 0.8), ('2026-02', 0.9), ('2026-04', 1.1)]
+        for entry in (payroll_entries[0], payroll_entries[6])
+    ]
+    return [annual_entry, *payroll_entries, *additional_months]
 
 
 async def take_payroll_screenshots():
@@ -243,7 +252,7 @@ async def take_payroll_screenshots():
 
         payroll_panel = page.locator('#contracheques')
         await payroll_panel.wait_for(state='visible')
-        await payroll_panel.screenshot(
+        await page.locator('#dashboard-tabs').locator('..').screenshot(
             path=str(screenshots_dir / 'contracheque_dashboard.png')
         )
 
@@ -263,8 +272,36 @@ async def take_payroll_screenshots():
             '() => document.querySelector("#chartPayrollIncome").width > 0 '
             '&& document.querySelector("#chartPayrollExpense").width > 0'
         )
+        await page.evaluate('''() => {
+            for (const id of ["chartPayrollIncome", "chartPayrollExpense"]) {
+                const chart = Chart.getChart(id);
+                chart.stop();
+                chart.options.animation = false;
+                chart.update("none");
+            }
+        }''')
         await payroll_panel.screenshot(
             path=str(screenshots_dir / 'contracheque_graficos.png')
+        )
+
+        await page.locator(
+            '.payroll-subnav a[onclick*="contracheques-mensal"]'
+        ).click()
+        await page.locator('#contracheques-mensal').wait_for(state='visible')
+        await page.wait_for_function('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return chart && chart.width > 0 && chart.height > 0
+                && chart.data.labels.length > 0;
+        }''')
+        await page.wait_for_timeout(300)
+        await page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            chart.stop();
+            chart.options.animation = false;
+            chart.update("none");
+        }''')
+        await payroll_panel.screenshot(
+            path=str(screenshots_dir / 'contracheque_mensal.png')
         )
         await browser.close()
 

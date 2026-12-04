@@ -5,6 +5,40 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.0] - 2026-12-04
+
+### 🐛 Corrigido
+
+- Leitura de layouts de contracheque com total adicional de líquido: rubricas e
+  competências não são mais descartadas por usar o total líquido como limite entre
+  proventos e descontos.
+- CPF é preservado no dashboard mesmo quando o primeiro documento processado não
+  o contém, usando outro registro do mesmo contribuinte que tenha o dado.
+
+---
+
+## [1.10.0] - 2026-12-04
+
+### ✨ Adicionado
+
+- Subaba de contracheques com gráfico mensal de receitas e descontos por competência.
+
+---
+
+## [1.9.0] - 2026-12-04
+
+### ✨ Adicionado
+
+- Filtros combináveis e ordenação por todas as colunas dos dados brutos de
+  contracheques, incluindo comparação numérica de valores.
+
+### 🔄 Alterado
+
+- Aba Contracheques identificada com ícone; coluna Arquivo movida para o fim da tabela.
+- Documentação e screenshots atualizados com dados sintéticos.
+
+---
+
 ## [1.8.0] 2026-12-04
 
 ### ✨ Adicionado

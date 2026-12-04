@@ -183,10 +183,12 @@ def parse_payroll(
         if header_index is None:
             raise ValueError(f'Contracheque, página {page_number}: colunas não identificadas.')
         header = lines[header_index]
-        income_x = next(w['x0'] for w in header if _normalized(w['text']) in (
+        income_header = next(w for w in header if _normalized(w['text']) in (
             'proventos', 'provento', 'vencimentos'))
-        expense_x = next(w['x0'] for w in header if _normalized(w['text']) in (
+        expense_header = next(w for w in header if _normalized(w['text']) in (
             'descontos', 'desconto'))
+        income_x = income_header['x0']
+        expense_x = expense_header['x0']
         description_x = next((w['x0'] for w in header
                               if _normalized(w['text']).startswith('descr')), None)
         if description_x is None or income_x >= expense_x:
@@ -198,7 +200,10 @@ def parse_payroll(
                                ('total', 'base ', 'sal. contrib.', 'dados '))), [])
         total_words = [w for w in total_line
                        if re.fullmatch(r'-?[\d.]+,\d{2}', w['text'])]
-        if len(total_words) >= 2:
+        if len(total_words) >= 3:
+            # Some layouts add a net total before the two payroll columns.
+            boundary = (income_header['x1'] + expense_header['x1']) / 2
+        elif len(total_words) == 2:
             if total_words[0]['x1'] >= total_words[1]['x1']:
                 raise ValueError(f'Contracheque, página {page_number}: layout não suportado.')
             boundary = (total_words[0]['x1'] + total_words[1]['x1']) / 2
