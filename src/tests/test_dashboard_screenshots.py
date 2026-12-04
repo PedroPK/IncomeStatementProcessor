@@ -202,7 +202,7 @@ def _payroll_screenshot_entries() -> list[Entry]:
         ('/401', 'IRRF', 'IRRF', 'Despesa', 450),
         ('B001', 'Desconto Celebrating perf', 'Desconto de Bônus', 'Despesa', 75),
         ('F001', 'Férias - imp', 'Imposto sobre Férias', 'Despesa', 50),
-        ('A001', 'Adiantamento pago', 'Desconto de Adiantamento', 'Despesa', 300),
+        ('A001', 'Adiantamento pago', 'Adiantamento', 'Receita', 300),
     ]
     payroll_entries = [
         Entry(

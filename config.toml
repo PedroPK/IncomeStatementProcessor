@@ -17,6 +17,7 @@ ignored_deduction_descriptions = [
 # Matching descriptions are counted as income even when found in the deductions column.
 revenue_override_descriptions = [
     "DESCONTO ADIANTAMENTO QUINZENAL",
+    "Adiantamento pago",
 ]
 
 # ── Output ──────────────────────────────────────────────────────────────────

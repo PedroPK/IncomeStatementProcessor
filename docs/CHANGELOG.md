@@ -5,6 +5,20 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.12.0] - 2026-12-04
+
+### 🔄 Alterado
+
+- "Adiantamento pago" também é configurado como receita quando aparece na coluna
+  de descontos, evitando classificá-lo como "Desconto de Adiantamento".
+
+### 🧪 Testes
+
+- Teste de regressão confirma que as duas descrições de adiantamento configuradas
+  são receitas mesmo quando extraídas da coluna de descontos.
+
+---
+
 ## [1.11.0] - 2026-12-04
 
 ### 🐛 Corrigido

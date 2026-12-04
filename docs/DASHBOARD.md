@@ -114,7 +114,9 @@ sub-abas:
   Os filtros não alteram os totais gerais, os dados agrupados ou os gráficos.
 - **Dados Agrupados**: totais por categoria, em tabelas separadas para receitas e
   despesas. Salários e adiantamentos classificados como proventos são consolidados
-  em uma categoria; descontos de bônus, férias e adiantamento recebem rótulos próprios.
+  em uma categoria; descontos de bônus e férias recebem rótulos próprios. Rubricas
+  configuradas como receita, incluindo "Adiantamento pago", permanecem em Receitas
+  mesmo quando aparecem na coluna de descontos.
   Provisões de INSS em Proventos aparecem como **Provisão de INSS**, distintas das
   rubricas de INSS em Despesas.
 - **Gráficos**: gráficos de pizza independentes para a distribuição por categoria das
@@ -452,6 +454,7 @@ ignored_deduction_descriptions = [
 ]
 revenue_override_descriptions = [
   "DESCONTO ADIANTAMENTO QUINZENAL",
+  "Adiantamento pago",
 ]
 ```
 

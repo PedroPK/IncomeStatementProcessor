@@ -86,7 +86,8 @@ Seleção de um ZIP de contracheques no passo 1, usando nome e arquivo fictício
 ### Aba "Contracheques" — Dados Brutos
 
 Navegação, filtros e ordenação das rubricas, com totais de proventos, descontos e
-líquido, usando entradas fictícias, sem informações pessoais.
+líquido. O adiantamento pago na coluna de descontos é exibido como receita, usando
+entradas fictícias, sem informações pessoais.
 
 ![Aba Contracheques](contracheque_dashboard.png)
 

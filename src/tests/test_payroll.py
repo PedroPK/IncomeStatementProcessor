@@ -241,7 +241,7 @@ def test_payroll_distinguishes_provisions_and_explicit_deductions(tmp_path: Path
         'Contr. INSS Remuneração': ('INSS', 'Despesa'),
         'Desconto Celebrating perf': ('Desconto de Bônus', 'Despesa'),
         'Férias - imp': ('Imposto sobre Férias', 'Despesa'),
-        'Adiantamento pago': ('Desconto de Adiantamento', 'Despesa'),
+        'Adiantamento pago': ('Adiantamento', 'Receita'),
     }
 
 
@@ -251,12 +251,13 @@ def test_payroll_config_ignores_deductions_and_overrides_revenue(tmp_path: Path)
         ('F001', 'Fé - imp-leg', '', '', '20,00'),
         ('I001', 'INSS desc. férias - leg', '', '', '30,00'),
         ('A001', 'DESCONTO ADIANTAMENTO QUINZENAL', '', '', '40,00'),
+        ('A002', 'Adiantamento pago', '', '', '25,00'),
     ]
     deduction_path = _pdf(
         tmp_path / 'descontos.pdf',
         payroll_rows=deduction_rows,
         total='1.000,00',
-        expense_total='90,00',
+        expense_total='115,00',
     )
     income_path = _pdf(
         tmp_path / 'ferias.pdf',
@@ -276,14 +277,19 @@ def test_payroll_config_ignores_deductions_and_overrides_revenue(tmp_path: Path)
     assert {entry.discriminacao for entry in entries} == {
         'Salário',
         'DESCONTO ADIANTAMENTO QUINZENAL',
+        'Adiantamento pago',
         'Fé - imp-leg',
     }
     advance = next(entry for entry in entries
                    if entry.discriminacao == 'DESCONTO ADIANTAMENTO QUINZENAL')
     assert (advance.tipo_movimento, advance.categoria) == ('Receita', 'Adiantamento')
+    advance_payment = next(entry for entry in entries
+                           if entry.discriminacao == 'Adiantamento pago')
+    assert (advance_payment.tipo_movimento, advance_payment.categoria) == (
+        'Receita', 'Adiantamento')
     holiday = next(entry for entry in entries if entry.discriminacao == 'Fé - imp-leg')
     assert (holiday.tipo_movimento, holiday.categoria) == ('Receita', 'Férias')
-    assert sum(entry.valor for entry in entries if entry.tipo_movimento == 'Receita') == 1090
+    assert sum(entry.valor for entry in entries if entry.tipo_movimento == 'Receita') == 1115
     assert sum(entry.valor for entry in entries if entry.tipo_movimento == 'Despesa') == 0
 
 
