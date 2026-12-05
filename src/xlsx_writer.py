@@ -80,6 +80,7 @@ _COLUMNS = [
     ('Movimento',           'tipo_movimento'),
     ('Categoria',           'categoria'),
     ('Valor Rubrica',       'valor'),
+    ('Informativo',         'informativo'),
 ]
 
 _COL_LABELS  = [c[0] for c in _COLUMNS]
@@ -487,28 +488,42 @@ def _write_contracheques(wb: Workbook, df: pd.DataFrame) -> None:
         return
     ws = wb.create_sheet('Contracheques')
     columns = ['Arquivo', 'Instituição', 'Competência', 'Movimento', 'Categoria',
-               'Código', 'Discriminação', 'Valor Rubrica']
+               'Código', 'Discriminação', 'Valor Rubrica', 'Informativo']
     detail = payroll[columns].sort_values(['Competência', 'Arquivo', 'Movimento'])
     ws.append(columns)
     _style_header_row(ws, 1, len(columns))
     _write_df_rows(ws, detail, 2)
     ws.freeze_panes = 'A2'
-    ws.auto_filter.ref = f'A1:H{len(detail) + 1}'
+    ws.auto_filter.ref = f'A1:I{len(detail) + 1}'
     row = len(detail) + 4
-    headers = ['Competência', 'Instituição', 'Proventos', 'Descontos', 'Líquido', 'CNPJ']
+    headers = [
+        'Competência', 'Instituição', 'Recebido (líquido + adiantamento)',
+        'Descontos (informativos)', 'CNPJ',
+    ]
     for col, label in enumerate(headers, 1):
         ws.cell(row=row, column=col, value=label)
     _style_header_row(ws, row, len(headers))
+    consolidated = payroll[payroll['Seção'] == 'Contracheque - Resumo']
+    has_consolidated = not consolidated.empty
     for (competence, company, cnpj), group in payroll.groupby(
         ['Competência', 'Instituição', 'CNPJ Instituição']
     ):
-        income = group.loc[group['Movimento'] == 'Receita', 'Valor Rubrica'].sum()
+        if has_consolidated:
+            income = group.loc[
+                group['Seção'] == 'Contracheque - Resumo', 'Valor Rubrica'
+            ].sum()
+        else:
+            gross_income = group.loc[
+                group['Movimento'] == 'Receita', 'Valor Rubrica'
+            ].sum()
         expense = group.loc[group['Movimento'] == 'Despesa', 'Valor Rubrica'].sum()
+        if not has_consolidated:
+            income = gross_income - expense
         row += 1
         for col, value in enumerate(
-            [competence, company, income, expense, income - expense, cnpj], 1
+            [competence, company, income, expense, cnpj], 1
         ):
             ws.cell(row=row, column=col, value=value)
-            if 3 <= col <= 5:
+            if 3 <= col <= 4:
                 ws.cell(row=row, column=col).number_format = _BRL_FMT
-    _set_col_widths(ws, [30, 30, 16, 16, 28, 20, 48, 18])
+    _set_col_widths(ws, [30, 30, 24, 22, 18, 20, 48, 18, 14])

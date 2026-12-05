@@ -196,13 +196,14 @@ def _payroll_screenshot_entries() -> list[Entry]:
         ('1000', 'Salário', 'Salário', 'Receita', 5000),
         ('3026', 'Bônus', 'Bônus', 'Receita', 750),
         ('3300', 'Férias', 'Férias', 'Receita', 500),
-        ('2000', 'DESCONTO ADIANTAMENTO QUINZENAL', 'Adiantamento', 'Receita', 600),
+        ('2000', 'DESCONTO ADIANTAMENTO QUINZENAL',
+         'Desconto de Adiantamento', 'Despesa', 600),
         ('P001', 'Prov Contr. INSS rec. leg', 'Provisão de INSS', 'Receita', 120),
         ('/314', 'Contr. INSS Remuneração', 'INSS', 'Despesa', 700),
         ('/401', 'IRRF', 'IRRF', 'Despesa', 450),
         ('B001', 'Desconto Celebrating perf', 'Desconto de Bônus', 'Despesa', 75),
         ('F001', 'Férias - imp', 'Imposto sobre Férias', 'Despesa', 50),
-        ('A001', 'Adiantamento pago', 'Adiantamento', 'Receita', 300),
+        ('A001', 'Adiantamento pago', 'Desconto de Adiantamento', 'Despesa', 300),
     ]
     payroll_entries = [
         Entry(
@@ -222,18 +223,45 @@ def _payroll_screenshot_entries() -> list[Entry]:
             categoria=category,
             valor=value,
             rendimento=value if movement == 'Receita' else 0,
+            informativo=True,
         )
         for code, description, category, movement, value in payroll_rows
     ]
+    advance_total = sum(
+        entry.valor for entry in payroll_entries
+        if entry.categoria == 'Desconto de Adiantamento'
+    )
+    payroll_income = sum(
+        entry.valor for entry in payroll_entries if entry.tipo_movimento == 'Receita'
+    )
+    payroll_expense = sum(
+        entry.valor for entry in payroll_entries if entry.tipo_movimento == 'Despesa'
+    )
+    payroll_summary = Entry(
+        arquivo='contracheque_sintetico.pdf',
+        instituicao='EMPRESA FICTÍCIA LTDA',
+        cnpj_instituicao='00.000.000/0000-00',
+        ano_calendario=2026,
+        secao='Contracheque - Resumo',
+        grupo='',
+        grupo_desc='',
+        codigo='RESUMO',
+        codigo_desc='Líquido + adiantamento',
+        discriminacao='Valor líquido recebido (líquido + adiantamento)',
+        competencia='2026-03',
+        tipo_movimento='Receita',
+        categoria='Salário',
+        valor=payroll_income - payroll_expense + advance_total,
+    )
     additional_months = [
         replace(
             entry, competencia=month, valor=round(entry.valor * factor, 2),
             rendimento=round(entry.rendimento * factor, 2),
         )
         for month, factor in [('2026-01', 0.8), ('2026-02', 0.9), ('2026-04', 1.1)]
-        for entry in (payroll_entries[0], payroll_entries[6])
+        for entry in (payroll_entries[0], payroll_entries[6], payroll_summary)
     ]
-    return [annual_entry, *payroll_entries, *additional_months]
+    return [annual_entry, *payroll_entries, payroll_summary, *additional_months]
 
 
 async def take_payroll_screenshots():

@@ -40,3 +40,4 @@ class Entry:
     tipo_movimento: str = ""   # Receita / Despesa
     categoria: str = ""
     valor: float = 0.0         # Payroll line amount, not an asset balance
+    informativo: bool = False  # Payroll detail already included in a net summary

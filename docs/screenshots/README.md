@@ -85,27 +85,27 @@ Seleção de um ZIP de contracheques no passo 1, usando nome e arquivo fictício
 
 ### Aba "Contracheques" — Dados Brutos
 
-Navegação, filtros e ordenação das rubricas, com totais de proventos, descontos e
-líquido. O adiantamento pago na coluna de descontos é exibido como receita, usando
-entradas fictícias, sem informações pessoais.
+Navegação, filtros e ordenação das rubricas com o recebido líquido consolidado
+(líquido do contracheque mais adiantamento). As rubricas originais ficam disponíveis
+para conferência, sem serem contabilizadas novamente; a captura usa dados sintéticos.
 
 ![Aba Contracheques](contracheque_dashboard.png)
 
 ### Aba "Contracheques" — Dados Agrupados
 
-Receitas e despesas totalizadas por categoria, usando somente dados sintéticos.
+Recebido líquido consolidado e descontos informativos, usando somente dados sintéticos.
 
 ![Contracheques agrupados](contracheque_dados_agrupados.png)
 
 ### Aba "Contracheques" — Gráficos
 
-Gráficos de pizza separados para receitas e despesas.
+Gráficos de pizza separados para recebido líquido e descontos informativos.
 
 ![Gráficos de contracheques](contracheque_graficos.png)
 
 ### Aba "Contracheques" — Receitas e Descontos por Mês
 
-Comparação mensal de receitas e descontos com dados sintéticos.
+Comparação mensal do recebido líquido e dos descontos informativos com dados sintéticos.
 
 ![Receitas e descontos por mês](contracheque_mensal.png)
 
@@ -199,8 +199,9 @@ Os screenshots são capturados com dados mock definidos em `src/tests/test_dashb
 - **Formato**: HTML com Bootstrap 5.3 + Chart.js + Dark Mode
 
 As quatro imagens de contracheques são geradas por `take_payroll_screenshots()` com
-entradas `Entry` fictícias. Elas mostram os dados brutos, o resumo agrupado e os
-gráficos por categoria e por mês sem depender de PDFs ou dados financeiros reais.
+entradas `Entry` fictícias. Elas mostram rubricas informativas, o recebido líquido
+consolidado e os gráficos por categoria e por mês sem depender de PDFs ou dados
+financeiros reais.
 
 ## 📖 Documentação Relacionada
 

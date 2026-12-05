@@ -8,14 +8,14 @@ stall_timeout_seconds = 60
 # ── Payroll classification ──────────────────────────────────────────────────
 [payroll]
 # Description fragments matched without regard to case or accents.
-# Matching deductions are excluded from payroll totals and charts.
+# Matching deductions are omitted from the original-rubric detail.
 ignored_deduction_descriptions = [
     "Fé - imp-leg",
     "INSS desc. férias - leg",
 ]
 
-# Matching descriptions are counted as income even when found in the deductions column.
-revenue_override_descriptions = [
+# Matching descriptions identify advance deductions included in the monthly net total.
+advance_deduction_descriptions = [
     "DESCONTO ADIANTAMENTO QUINZENAL",
     "Adiantamento pago",
 ]

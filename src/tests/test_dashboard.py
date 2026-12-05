@@ -800,6 +800,57 @@ def test_payroll_monthly_chart(tmp_path):
         browser.close()
 
 
+def test_payroll_summary_does_not_add_salary_or_expenses_twice(tmp_path):
+    """Use net pay plus advance once, keeping original rubrics informational."""
+    from playwright.sync_api import sync_playwright
+
+    payroll = replace(
+        MOCK_ENTRIES[0], arquivo='payroll.pdf',
+        secao='Contracheque - Proventos', competencia='2026-10',
+        codigo='1000', codigo_desc='Salário', discriminacao='Salário',
+        categoria='Salário', tipo_movimento='Receita', valor=14673.67,
+        informativo=True,
+    )
+    advance = replace(
+        payroll, secao='Contracheque - Descontos', codigo='A001',
+        codigo_desc='Desconto de Adiantamento',
+        discriminacao='DESCONTO ADIANTAMENTO QUINZENAL',
+        categoria='Desconto de Adiantamento', tipo_movimento='Despesa',
+        valor=6280.33,
+    )
+    tax = replace(
+        payroll, secao='Contracheque - Descontos', codigo='IRRF',
+        codigo_desc='IRRF', discriminacao='IRRF', categoria='IRRF',
+        tipo_movimento='Despesa', valor=2993.53,
+    )
+    summary = replace(
+        payroll, secao='Contracheque - Resumo', codigo='RESUMO',
+        codigo_desc='Líquido + adiantamento',
+        discriminacao='Valor líquido recebido (líquido + adiantamento)',
+        categoria='Salário', valor=11356.56, informativo=False,
+    )
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html([payroll, advance, tax, summary], str(output))
+
+    html = output.read_text(encoding='utf-8')
+    assert 'Recebido no mês (líquido + adiantamento)' in html
+    assert 'R$ 11.356,56' in html
+    assert 'R$ 20.954,00' not in html
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.goto(output.as_uri(), wait_until='networkidle')
+        page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        chart = page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return chart.data.datasets.map(dataset => dataset.data);
+        }''')
+        assert chart == [[11356.56], [9273.86]]
+        browser.close()
+
+
 def test_dashboard_metrics():
     """Test that metric cards display correct values."""
     print("🧪 Test 5: Metric Calculation")

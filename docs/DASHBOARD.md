@@ -102,31 +102,33 @@ contracheques:
 
 #### Aba 5: Contracheques
 
-Disponível quando o processamento inclui contracheques. Apresenta os totais de
-**proventos**, **descontos** e **líquido** (proventos menos descontos), com quatro
-sub-abas:
+Disponível quando o processamento inclui contracheques. Para cada página de
+contracheque, o total recebido é calculado como **total líquido impresso + descontos
+de adiantamento configurados**. Esse valor é exibido uma única vez como receita
+consolidada; as rubricas originais continuam disponíveis para conferência, marcadas
+como informativas e sem serem somadas novamente. Com quatro sub-abas:
 
 - **Dados Brutos**: instituição, competência, movimento, categoria, código,
-  descrição original, valor e arquivo de cada rubrica. Clique no cabeçalho para
+  descrição original, valor e arquivo de cada rubrica original. As linhas de
+  salário e descontos servem para conferência; não some-as novamente ao recebido
+  consolidado. Clique no cabeçalho para
   ordenar a coluna e use os campos abaixo para combinar filtros; textos são
   comparados sem diferenciar maiúsculas de minúsculas. No valor, use por exemplo
   `>1000`, `<=500`, `=100` ou `1.000,50` (equivale a `>=1.000,50`).
   Os filtros não alteram os totais gerais, os dados agrupados ou os gráficos.
-- **Dados Agrupados**: totais por categoria, em tabelas separadas para receitas e
-  despesas. Salários e adiantamentos classificados como proventos são consolidados
-  em uma categoria; descontos de bônus e férias recebem rótulos próprios. Rubricas
-  configuradas como receita, incluindo "Adiantamento pago", permanecem em Receitas
-  mesmo quando aparecem na coluna de descontos.
-  Provisões de INSS em Proventos aparecem como **Provisão de INSS**, distintas das
-  rubricas de INSS em Despesas.
-- **Gráficos**: gráficos de pizza independentes para a distribuição por categoria das
-  receitas e das despesas.
-- **Receitas e Descontos por Mês**: gráfico de barras com os totais por competência,
-  somados entre instituições e ordenados cronologicamente. Exibe apenas meses com
-  rubricas; quando um tipo de movimento não ocorre no mês, seu total é zero.
-  Rubricas sem competência válida não aparecem no gráfico e são informadas na subaba.
+- **Dados Agrupados**: total recebido líquido na categoria Salário (ou 13º Salário
+  quando o documento contém somente essa rubrica) e descontos informativos em
+  tabelas separadas. Não soma proventos brutos aos totais líquidos.
+- **Gráficos**: gráficos de pizza do recebido líquido consolidado e dos descontos
+  informativos; os descontos já estão abatidos no líquido.
+- **Receitas e Descontos por Mês**: gráfico de barras do recebido líquido consolidado
+  e dos descontos informativos por competência, somados entre instituições e
+  ordenados cronologicamente. Descontos são apresentados para conferência e não
+  devem ser subtraídos novamente do valor recebido.
 
-O valor de um desconto é exibido na aba Contracheques, mas não é somado como rendimento.
+Na configuração `payroll.advance_deduction_descriptions`, trechos de descrição
+identificam descontos de adiantamento. Eles são somados ao líquido para calcular
+o recebido no mês, enquanto permanecem informativos nas linhas brutas.
 
 As capturas abaixo usam somente dados sintéticos:
 
@@ -139,7 +141,8 @@ As capturas abaixo usam somente dados sintéticos:
 ![Contracheques — Receitas e Descontos por Mês](./screenshots/contracheque_mensal.png)
 
 Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
-instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.
+instituição e CNPJ; a coluna **Informativo** identifica rubricas originais que não
+devem ser somadas novamente. A aba Totais do XLSX e do Google Sheets considera apenas informes.
 Não há deduplicação: se o mesmo documento for enviado duas vezes, os valores serão
 somados duas vezes. Contracheques e informes anuais podem conter valores sobrepostos;
 não some os totais das duas fontes entre si.
@@ -452,7 +455,7 @@ ignored_deduction_descriptions = [
   "Fé - imp-leg",
   "INSS desc. férias - leg",
 ]
-revenue_override_descriptions = [
+advance_deduction_descriptions = [
   "DESCONTO ADIANTAMENTO QUINZENAL",
   "Adiantamento pago",
 ]
@@ -460,10 +463,10 @@ revenue_override_descriptions = [
 
 As descrições de contracheque são comparadas sem diferenciar maiúsculas/minúsculas
 ou acentos; os valores configurados são trechos que devem aparecer na descrição.
-As rubricas da primeira lista são ignoradas somente quando estão na coluna de
-descontos. As da segunda lista são contabilizadas como receitas mesmo quando aparecem
-nessa coluna. Os totais impressos no PDF continuam sendo validados com base nas colunas
-originais antes da aplicação dessas regras.
+As rubricas da primeira lista não são exibidas quando aparecem na coluna de
+descontos. As da segunda lista continuam como descontos informativos nas linhas
+brutas e são adicionadas ao total líquido impresso para calcular o valor recebido.
+Os totais impressos no PDF continuam sendo validados com base nas colunas originais.
 
 ### Variáveis de Ambiente (Futuro)
 

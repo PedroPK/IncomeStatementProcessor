@@ -16,7 +16,7 @@ _DEFAULT_IGNORED_DEDUCTION_DESCRIPTIONS = (
     'Fé - imp-leg',
     'INSS desc. férias - leg',
 )
-_DEFAULT_REVENUE_OVERRIDE_DESCRIPTIONS = (
+_DEFAULT_ADVANCE_DEDUCTION_DESCRIPTIONS = (
     'DESCONTO ADIANTAMENTO QUINZENAL',
     'Adiantamento pago',
 )
@@ -142,10 +142,10 @@ def parse_payroll(
         'ignored_deduction_descriptions',
         _DEFAULT_IGNORED_DEDUCTION_DESCRIPTIONS,
     )
-    revenue_overrides = _description_patterns(
+    advance_descriptions = _description_patterns(
         payroll_config,
-        'revenue_override_descriptions',
-        _DEFAULT_REVENUE_OVERRIDE_DESCRIPTIONS,
+        'advance_deduction_descriptions',
+        _DEFAULT_ADVANCE_DEDUCTION_DESCRIPTIONS,
     )
     entries: list[Entry] = []
     for page_number, page in enumerate(pages, 1):
@@ -213,6 +213,7 @@ def parse_payroll(
         page_entries: list[Entry] = []
         totals: list[float] = []
         column_totals = {'Receita': Decimal('0'), 'Despesa': Decimal('0')}
+        advance_total = Decimal('0')
         extracted_amounts = 0
         for line in lines[header_index + 1:]:
             line_text = ' '.join(w['text'] for w in line)
@@ -244,23 +245,26 @@ def parse_payroll(
                 column_totals[column_kind] += Decimal(str(value))
                 extracted_amounts += 1
                 if (column_kind == 'Despesa'
+                        and _matches_description(description, advance_descriptions)):
+                    advance_total += Decimal(str(value))
+                if (column_kind == 'Despesa'
                         and _matches_description(description, ignored_deductions)):
                     continue
-                kind = ('Receita' if _matches_description(description, revenue_overrides)
-                        else column_kind)
-                movement_category = _movement_category(description, category, kind)
+                movement_category = _movement_category(description, category, column_kind)
                 page_entries.append(Entry(
                     arquivo=filename, instituicao=company or cnpj or 'Empregador',
                     cnpj_instituicao=cnpj, ano_calendario=year_number,
-                    secao='Contracheque - ' + ('Descontos' if kind == 'Despesa' else 'Proventos'),
+                    secao='Contracheque - ' + (
+                        'Descontos' if column_kind == 'Despesa' else 'Proventos'),
                     grupo='', grupo_desc='', codigo=code, codigo_desc=movement_category,
                     nome_contribuinte=nome, cpf_contribuinte=cpf,
                     fonte_pagadora=company, cnpj_fonte=cnpj,
                     discriminacao=description, competencia=competence,
-                    tipo_movimento=kind, categoria=movement_category, valor=value,
-                    rendimento=value if kind == 'Receita' else 0.0,
-                    irrf=value if kind == 'Despesa' and category == 'IRRF' else 0.0,
+                    tipo_movimento=column_kind, categoria=movement_category, valor=value,
+                    rendimento=value if column_kind == 'Receita' else 0.0,
+                    irrf=value if column_kind == 'Despesa' and category == 'IRRF' else 0.0,
                     observacao='Contracheque mensal; não substitui o informe anual de IRPF.',
+                    informativo=True,
                 ))
         if not extracted_amounts:
             raise ValueError(f'Contracheque, página {page_number}: nenhuma rubrica extraída.')
@@ -273,5 +277,35 @@ def parse_payroll(
                     f'Contracheque, página {page_number}: total de {kind.lower()} '
                     'diverge das rubricas extraídas; revise o layout do PDF.'
                 )
+        net_total = Decimal(str(totals[0])) - Decimal(str(totals[1]))
+        if len(totals) >= 3 and abs(Decimal(str(totals[2])) - net_total) > Decimal('0.01'):
+            raise ValueError(
+                f'Contracheque, página {page_number}: total líquido diverge dos totais '
+                'de proventos e descontos.'
+            )
+        income_categories = {
+            entry.categoria for entry in page_entries if entry.tipo_movimento == 'Receita'
+        }
+        if advance_total or 'Salário' in income_categories or 'Adiantamento' in income_categories:
+            summary_category = 'Salário'
+        elif income_categories == {'13º Salário'}:
+            summary_category = '13º Salário'
+        elif len(income_categories) == 1:
+            summary_category = next(iter(income_categories))
+        else:
+            summary_category = 'Pagamento Líquido'
+        received_total = float(net_total + advance_total)
+        page_entries.append(Entry(
+            arquivo=filename, instituicao=company or cnpj or 'Empregador',
+            cnpj_instituicao=cnpj, ano_calendario=year_number,
+            secao='Contracheque - Resumo', grupo='', grupo_desc='',
+            codigo='RESUMO', codigo_desc='Líquido + adiantamento',
+            nome_contribuinte=nome, cpf_contribuinte=cpf,
+            fonte_pagadora=company, cnpj_fonte=cnpj,
+            discriminacao='Valor líquido recebido (líquido + adiantamento)',
+            competencia=competence, tipo_movimento='Receita',
+            categoria=summary_category, valor=received_total,
+            observacao='Valor consolidado; rubricas originais são informativas.',
+        ))
         entries.extend(page_entries)
     return entries

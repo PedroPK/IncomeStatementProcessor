@@ -644,7 +644,11 @@
                             <div class="metric-value">{{ total_rendimento_fmt }}</div>
                             <div class="metric-label">{% if payroll_entries %}Rendimentos de informes{% else %}Rendimentos{% endif %}</div>
                             {% if payroll_entries %}
+                            {% if payroll_has_consolidated %}
+                            <div class="metric-label">Recebido líquido dos contracheques: {{ payroll_income_fmt }}</div>
+                            {% else %}
                             <div class="metric-label">Proventos de contracheques: {{ payroll_income_fmt }}</div>
+                            {% endif %}
                             {% endif %}
                         </div>
                     </div>
@@ -705,9 +709,15 @@
 
                 {% if payroll_entries %}
                 <div id="contracheques" class="tab-content">
+                    {% if payroll_has_consolidated %}
+                    <p>Recebido no mês (líquido + adiantamento): <strong>{{ payroll_net_fmt }}</strong> |
+                        Descontos informativos, já abatidos no líquido:
+                        <strong>{{ payroll_expense_fmt }}</strong></p>
+                    {% else %}
                     <p>Proventos: <strong>{{ payroll_income_fmt }}</strong> |
                         Descontos: <strong>{{ payroll_expense_fmt }}</strong> |
                         Líquido: <strong>{{ payroll_net_fmt }}</strong></p>
+                    {% endif %}
                     <p>Confira os valores com o informe anual antes de declarar o IRPF.
                         Estes contracheques não são incluídos na aba Para IRPF.</p>
                     <ul class="nav nav-tabs mb-3 payroll-subnav" role="tablist">
@@ -730,6 +740,8 @@
                     </ul>
 
                     <div id="contracheques-brutos" class="payroll-subtab-content active">
+                        <p>Rubricas originais para conferência. Os totais usam o líquido do
+                            contracheque mais o adiantamento; não some estas rubricas novamente.</p>
                         <div class="table-responsive">
                             <table class="table table-striped table-hover" id="table-contracheques">
                                 <thead>
@@ -775,7 +787,7 @@
                     <div id="contracheques-agrupados" class="payroll-subtab-content">
                         <div class="row g-4">
                             <div class="col-lg-6">
-                                <h4>Receitas</h4>
+                                <h4>{% if payroll_has_consolidated %}Recebido líquido por categoria{% else %}Receitas{% endif %}</h4>
                                 <div class="table-responsive">
                                     <table id="table-payroll-income-summary" class="table table-striped">
                                         <thead><tr><th>Categoria</th><th class="currency">Total</th></tr></thead>
@@ -788,14 +800,14 @@
                                             {% endfor %}
                                         </tbody>
                                         <tfoot><tr class="subtotal-row">
-                                            <td class="subtotal-label">Total de receitas</td>
+                                            <td class="subtotal-label">{% if payroll_has_consolidated %}Total recebido{% else %}Total de receitas{% endif %}</td>
                                             <td class="currency">{{ payroll_income_fmt }}</td>
                                         </tr></tfoot>
                                     </table>
                                 </div>
                             </div>
                             <div class="col-lg-6">
-                                <h4>Despesas</h4>
+                                <h4>{% if payroll_has_consolidated %}Descontos informativos{% else %}Despesas{% endif %}</h4>
                                 <div class="table-responsive">
                                     <table id="table-payroll-expense-summary" class="table table-striped">
                                         <thead><tr><th>Categoria</th><th class="currency">Total</th></tr></thead>
@@ -808,7 +820,7 @@
                                             {% endfor %}
                                         </tbody>
                                         <tfoot><tr class="subtotal-row">
-                                            <td class="subtotal-label">Total de despesas</td>
+                                            <td class="subtotal-label">{% if payroll_has_consolidated %}Total de descontos (informativo){% else %}Total de despesas{% endif %}</td>
                                             <td class="currency">{{ payroll_expense_fmt }}</td>
                                         </tr></tfoot>
                                     </table>
@@ -820,13 +832,13 @@
                     <div id="contracheques-graficos" class="payroll-subtab-content">
                         <div class="row g-4">
                             <div class="col-lg-6">
-                                <h4>Receitas por categoria</h4>
+                                <h4>{% if payroll_has_consolidated %}Recebido líquido por categoria{% else %}Receitas por categoria{% endif %}</h4>
                                 <div class="chart-container">
                                     <canvas id="chartPayrollIncome"></canvas>
                                 </div>
                             </div>
                             <div class="col-lg-6">
-                                <h4>Despesas por categoria</h4>
+                                <h4>{% if payroll_has_consolidated %}Descontos informativos por categoria{% else %}Despesas por categoria{% endif %}</h4>
                                 <div class="chart-container">
                                     <canvas id="chartPayrollExpense"></canvas>
                                 </div>
@@ -834,7 +846,7 @@
                         </div>
                     </div>
                     <div id="contracheques-mensal" class="payroll-subtab-content">
-                        <h4>Receitas e descontos por mês</h4>
+                        <h4>{% if payroll_has_consolidated %}Recebido líquido e descontos informativos por mês{% else %}Receitas e descontos por mês{% endif %}</h4>
                         <p id="payroll-monthly-missing" hidden></p>
                         <div class="chart-container">
                             <canvas id="chartPayrollMonthly" role="img"
@@ -1131,6 +1143,9 @@
                 return;
             }
             let sub2024 = 0, sub2025 = 0, subRend = 0, subPayroll = 0;
+            const hasConsolidatedPayroll = mockData.some(
+                row => row.secao === 'Contracheque - Resumo'
+            );
             rows.forEach(row => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
@@ -1148,7 +1163,9 @@
                 tbody.appendChild(tr);
                 sub2024 += row.v2024 || 0;
                 sub2025 += row.v2025 || 0;
-                if (row.tipo_movimento === 'Receita') subPayroll += row.valor || 0;
+                if (row.tipo_movimento === 'Receita'
+                    && (!hasConsolidatedPayroll || row.secao === 'Contracheque - Resumo')
+                    && !row.informativo) subPayroll += row.valor || 0;
                 if (!row.tipo_movimento) subRend += row.rendimento || 0;
             });
             const tfootTr = document.createElement('tr');
@@ -1164,7 +1181,7 @@
                 const payrollTr = document.createElement('tr');
                 payrollTr.className = 'subtotal-row';
                 payrollTr.innerHTML = `
-                    <td colspan="9" class="subtotal-label">SubTotal de proventos de contracheques</td>
+                    <td colspan="9" class="subtotal-label">{% if payroll_has_consolidated %}SubTotal recebido líquido dos contracheques{% else %}SubTotal de proventos de contracheques{% endif %}</td>
                     <td class="currency">${formatCurrency(subPayroll)}</td>
                 `;
                 tfoot.appendChild(payrollTr);
@@ -1403,8 +1420,14 @@
             }
             const monthly = {};
             let missing = 0;
+            const hasConsolidatedPayroll = mockData.some(
+                row => row.secao === 'Contracheque - Resumo'
+            );
             mockData.forEach(row => {
                 if (row.tipo_movimento !== 'Receita' && row.tipo_movimento !== 'Despesa') return;
+                if (hasConsolidatedPayroll && row.tipo_movimento === 'Receita'
+                    && row.secao !== 'Contracheque - Resumo') return;
+                if (row.informativo && row.tipo_movimento === 'Receita') return;
                 if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.competencia)) {
                     missing++;
                     return;
@@ -1427,8 +1450,8 @@
                 data: {
                     labels: months.map(month => `${month.slice(5)}/${month.slice(0, 4)}`),
                     datasets: [
-                        { label: 'Receitas', data: months.map(month => monthly[month].Receita), backgroundColor: '#667eea' },
-                        { label: 'Descontos', data: months.map(month => monthly[month].Despesa), backgroundColor: '#fa709a' }
+                        { label: {% if payroll_has_consolidated %}'Recebido líquido'{% else %}'Receitas'{% endif %}, data: months.map(month => monthly[month].Receita), backgroundColor: '#667eea' },
+                        { label: {% if payroll_has_consolidated %}'Descontos informativos'{% else %}'Descontos'{% endif %}, data: months.map(month => monthly[month].Despesa), backgroundColor: '#fa709a' }
                     ]
                 },
                 options: {

@@ -5,6 +5,23 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.13.0] - 2026-12-04
+
+### 🐛 Corrigido
+
+- Total recebido de contracheques agora é calculado como líquido impresso mais
+  adiantamentos identificados pela configuração. Rubricas brutas permanecem
+  disponíveis para conferência, sem duplicar o salário ou subtrair descontos duas vezes.
+- Gráficos, agrupamentos e resumo XLSX distinguem o recebido consolidado dos
+  descontos informativos.
+
+### 🧪 Testes
+
+- Testes cobrem o cálculo líquido mais adiantamento e verificam que salário,
+  adiantamento e descontos originais não são somados novamente.
+
+---
+
 ## [1.12.0] - 2026-12-04
 
 ### 🔄 Alterado
