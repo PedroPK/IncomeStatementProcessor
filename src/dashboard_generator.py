@@ -239,6 +239,7 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
             'tipo_movimento': entry.tipo_movimento,
             'categoria': entry.categoria,
             'valor': entry.valor,
+            'informativo': entry.informativo,
         })
     
     # Generate timestamp
@@ -248,9 +249,11 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     nome_contribuinte = ""
     cpf_contribuinte = ""
     for entry in entries:
-        if entry.nome_contribuinte or entry.cpf_contribuinte:
-            nome_contribuinte = entry.nome_contribuinte or ""
-            cpf_contribuinte = entry.cpf_contribuinte or ""
+        if not nome_contribuinte and entry.nome_contribuinte:
+            nome_contribuinte = entry.nome_contribuinte
+        if not cpf_contribuinte and entry.cpf_contribuinte:
+            cpf_contribuinte = entry.cpf_contribuinte
+        if nome_contribuinte and cpf_contribuinte:
             break
 
     # Calculate metrics
@@ -258,9 +261,47 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
     total_2025 = sum(e.valor_2025 for e in entries)
     total_rendimento = sum(e.rendimento for e in entries if not e.tipo_movimento)
     total_irrf = sum(e.irrf for e in entries)
-    payroll_entries = [e for e in entries if e.tipo_movimento]
-    payroll_income = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Receita')
-    payroll_expense = sum(e.valor for e in payroll_entries if e.tipo_movimento == 'Despesa')
+    all_payroll_entries = [e for e in entries if e.tipo_movimento]
+    payroll_entries = [
+        e for e in all_payroll_entries if e.secao != 'Contracheque - Resumo'
+    ]
+    has_consolidated_payroll = any(
+        e.secao == 'Contracheque - Resumo' for e in all_payroll_entries
+    )
+    payroll_financial_entries = (
+        [e for e in all_payroll_entries if e.secao == 'Contracheque - Resumo']
+        if has_consolidated_payroll else
+        [e for e in all_payroll_entries if not e.informativo]
+    )
+    payroll_income = sum(
+        e.valor for e in payroll_financial_entries if e.tipo_movimento == 'Receita'
+    )
+    payroll_expense = sum(
+        e.valor for e in payroll_entries if e.tipo_movimento == 'Despesa'
+    )
+    payroll_categories: dict[str, dict[str, float]] = {'Receita': {}, 'Despesa': {}}
+    for entry in payroll_financial_entries:
+        if entry.tipo_movimento != 'Receita':
+            continue
+        category = entry.categoria or 'Outros'
+        if category in {'Salário', 'Adiantamento'}:
+            category = 'Salário + Adiantamento'
+        totals = payroll_categories[entry.tipo_movimento]
+        totals[category] = totals.get(category, 0.0) + entry.valor
+    for entry in payroll_entries:
+        if entry.tipo_movimento != 'Despesa':
+            continue
+        category = entry.categoria or 'Outros'
+        totals = payroll_categories['Despesa']
+        totals[category] = totals.get(category, 0.0) + entry.valor
+    payroll_income_categories = [
+        {'categoria': category, 'valor': value}
+        for category, value in sorted(payroll_categories['Receita'].items())
+    ]
+    payroll_expense_categories = [
+        {'categoria': category, 'valor': value}
+        for category, value in sorted(payroll_categories['Despesa'].items())
+    ]
     
     # Render HTML via Jinja2 template
     _template_dir = Path(__file__).parent / 'templates'
@@ -282,7 +323,14 @@ def generate_dashboard_html(entries: list, output_path: str = 'dashboard.html') 
         payroll_entries=payroll_entries,
         payroll_income_fmt=format_currency(payroll_income),
         payroll_expense_fmt=format_currency(payroll_expense),
-        payroll_net_fmt=format_currency(payroll_income - payroll_expense),
+        payroll_net_fmt=format_currency(
+            payroll_income if has_consolidated_payroll else payroll_income - payroll_expense
+        ),
+        payroll_has_consolidated=has_consolidated_payroll,
+        payroll_income_categories=payroll_income_categories,
+        payroll_expense_categories=payroll_expense_categories,
+        payroll_income_chart_json=json.dumps(payroll_income_categories),
+        payroll_expense_chart_json=json.dumps(payroll_expense_categories),
     )
     
     # Write to file

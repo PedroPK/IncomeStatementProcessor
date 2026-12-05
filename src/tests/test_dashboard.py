@@ -11,6 +11,7 @@ Comprehensive test suite covering:
 
 import tempfile
 import json
+from dataclasses import replace
 from pathlib import Path
 from src.dashboard_generator import generate_dashboard_html, infer_asset_category
 from src.models import Entry
@@ -747,6 +748,107 @@ def test_dashboard_charts():
         print("  ✅ Charts properly configured")
         print("     Charts: Pie (institution), Bar (evolution)")
         return True
+
+
+def test_payroll_monthly_chart(tmp_path):
+    """Monthly chart combines rubrics chronologically and retains its state."""
+    from playwright.sync_api import sync_playwright
+
+    payroll = replace(
+        MOCK_ENTRIES[0], tipo_movimento='Receita', competencia='2026-02',
+        categoria='Salário', valor=100,
+    )
+    entries = [
+        payroll,
+        replace(payroll, competencia='2025-12', valor=30),
+        replace(payroll, competencia='2026-02', instituicao='Outra empresa', valor=25),
+        replace(payroll, competencia='2025-12', tipo_movimento='Despesa', valor=10),
+        replace(payroll, competencia='2026-03', tipo_movimento='Despesa', valor=20),
+        replace(payroll, competencia='', valor=50),
+        replace(payroll, competencia='2026-13', valor=70),
+        MOCK_ENTRIES[0],
+    ]
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(entries, str(output))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.goto(output.as_uri(), wait_until='networkidle')
+        page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        assert page.locator('#chartPayrollMonthly').is_visible()
+        chart = page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return {labels: chart.data.labels, datasets: chart.data.datasets.map(d => d.data)};
+        }''')
+        assert chart == {
+            'labels': ['12/2025', '02/2026', '03/2026'],
+            'datasets': [[30, 125, 0], [10, 0, 20]],
+        }
+        assert '2 rubrica(s)' in page.locator('#payroll-monthly-missing').inner_text()
+        page.locator('.payroll-subnav a[onclick*="contracheques-brutos"]').click()
+        page.locator('#table-contracheques input[data-col="instituicao"]').fill('inexistente')
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        assert page.locator('#chartPayrollMonthly').is_visible()
+        page.evaluate('toggleTheme()')
+        assert page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return chart.data.datasets[0].data[1] === 125
+                && chart.options.scales.y.ticks.color === "#e0e0e0";
+        }''')
+        browser.close()
+
+
+def test_payroll_summary_does_not_add_salary_or_expenses_twice(tmp_path):
+    """Use net pay plus advance once, keeping original rubrics informational."""
+    from playwright.sync_api import sync_playwright
+
+    payroll = replace(
+        MOCK_ENTRIES[0], arquivo='payroll.pdf',
+        secao='Contracheque - Proventos', competencia='2026-10',
+        codigo='1000', codigo_desc='Salário', discriminacao='Salário',
+        categoria='Salário', tipo_movimento='Receita', valor=14673.67,
+        informativo=True,
+    )
+    advance = replace(
+        payroll, secao='Contracheque - Descontos', codigo='A001',
+        codigo_desc='Desconto de Adiantamento',
+        discriminacao='DESCONTO ADIANTAMENTO QUINZENAL',
+        categoria='Desconto de Adiantamento', tipo_movimento='Despesa',
+        valor=6280.33,
+    )
+    tax = replace(
+        payroll, secao='Contracheque - Descontos', codigo='IRRF',
+        codigo_desc='IRRF', discriminacao='IRRF', categoria='IRRF',
+        tipo_movimento='Despesa', valor=2993.53,
+    )
+    summary = replace(
+        payroll, secao='Contracheque - Resumo', codigo='RESUMO',
+        codigo_desc='Líquido + adiantamento',
+        discriminacao='Valor líquido recebido (líquido + adiantamento)',
+        categoria='Salário', valor=11356.56, informativo=False,
+    )
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html([payroll, advance, tax, summary], str(output))
+
+    html = output.read_text(encoding='utf-8')
+    assert 'Recebido no mês (líquido + adiantamento)' in html
+    assert 'R$ 11.356,56' in html
+    assert 'R$ 20.954,00' not in html
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.goto(output.as_uri(), wait_until='networkidle')
+        page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        chart = page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return chart.data.datasets.map(dataset => dataset.data);
+        }''')
+        assert chart == [[11356.56], [9273.86]]
+        browser.close()
 
 
 def test_dashboard_metrics():

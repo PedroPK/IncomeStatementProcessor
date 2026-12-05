@@ -323,6 +323,7 @@ def _parse_file_map(
     file_map: dict[str, str],
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
     stall_timeout: int = 60,
+    payroll_config: dict[str, Any] | None = None,
 ) -> tuple[list, list[str], int, int]:
     """Parse PDFs/XLSX from an extracted file map and return entries/errors."""
     all_entries = []
@@ -359,7 +360,10 @@ def _parse_file_map(
         notify('Processando arquivo PDF', filename)
         try:
             with ThreadPoolExecutor(max_workers=1) as _ex:
-                _fut = _ex.submit(parse_file, filepath)
+                parse_kwargs = (
+                    {'payroll_config': payroll_config} if payroll_config is not None else {}
+                )
+                _fut = _ex.submit(parse_file, filepath, **parse_kwargs)
                 try:
                     entries = _fut.result(timeout=stall_timeout)
                 except _FuturesTimeoutError:
@@ -470,6 +474,7 @@ def _run_pipeline(
     all_entries, errors, parse_processed, parse_total = _parse_file_map(
         file_map, parse_notify,
         stall_timeout=config.get('processing', {}).get('stall_timeout_seconds', 60),
+        payroll_config=config.get('payroll'),
     )
     steps_done = min(parse_processed, parse_total)
 

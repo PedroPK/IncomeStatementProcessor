@@ -5,6 +5,97 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.13.0] - 2026-12-04
+
+### 🐛 Corrigido
+
+- Total recebido de contracheques agora é calculado como líquido impresso mais
+  adiantamentos identificados pela configuração. Rubricas brutas permanecem
+  disponíveis para conferência, sem duplicar o salário ou subtrair descontos duas vezes.
+- Gráficos, agrupamentos e resumo XLSX distinguem o recebido consolidado dos
+  descontos informativos.
+
+### 🧪 Testes
+
+- Testes cobrem o cálculo líquido mais adiantamento e verificam que salário,
+  adiantamento e descontos originais não são somados novamente.
+
+---
+
+## [1.12.0] - 2026-12-04
+
+### 🔄 Alterado
+
+- "Adiantamento pago" também é configurado como receita quando aparece na coluna
+  de descontos, evitando classificá-lo como "Desconto de Adiantamento".
+
+### 🧪 Testes
+
+- Teste de regressão confirma que as duas descrições de adiantamento configuradas
+  são receitas mesmo quando extraídas da coluna de descontos.
+
+---
+
+## [1.11.0] - 2026-12-04
+
+### 🐛 Corrigido
+
+- Leitura de layouts de contracheque com total adicional de líquido: rubricas e
+  competências não são mais descartadas por usar o total líquido como limite entre
+  proventos e descontos.
+- CPF é preservado no dashboard mesmo quando o primeiro documento processado não
+  o contém, usando outro registro do mesmo contribuinte que tenha o dado.
+
+---
+
+## [1.10.0] - 2026-12-04
+
+### ✨ Adicionado
+
+- Subaba de contracheques com gráfico mensal de receitas e descontos por competência.
+
+---
+
+## [1.9.0] - 2026-12-04
+
+### ✨ Adicionado
+
+- Filtros combináveis e ordenação por todas as colunas dos dados brutos de
+  contracheques, incluindo comparação numérica de valores.
+
+### 🔄 Alterado
+
+- Aba Contracheques identificada com ícone; coluna Arquivo movida para o fim da tabela.
+- Documentação e screenshots atualizados com dados sintéticos.
+
+---
+
+## [1.8.0] 2026-12-04
+
+### ✨ Adicionado
+
+- A aba Contracheques ganhou sub-abas de Dados Brutos, Dados Agrupados e Gráficos,
+  com totais por categoria e gráficos de pizza separados para receitas e despesas.
+- Regras configuráveis de contracheque em `config.toml`: descontos podem ser
+  ignorados por descrição, e descrições específicas podem ser contabilizadas como
+  Receita mesmo quando aparecem na coluna de descontos.
+
+### 🧪 Testes
+
+- Testes cobrem descrições configuráveis para ignorar descontos e promover uma
+  rubrica a Receita, mantendo a validação dos totais pelas colunas originais.
+- Capturas sintéticas cobrem as três sub-abas de contracheques.
+
+### 📚 Documentação e screenshots
+
+- Documentação da aba Contracheques e de suas regras de classificação atualizada.
+- Capturas sintéticas regeneradas para Dados Brutos, Dados Agrupados e Gráficos.
+- Gerador de screenshots corrigido para expandir a seção de gráficos antes da captura.
+- Criado `.github/copilot-instructions.md` para manter documentação, changelog e
+  screenshots sincronizados em futuras alterações.
+
+---
+
 ## [1.7.9] 2026-12-03
 
 ### ✨ Adicionado

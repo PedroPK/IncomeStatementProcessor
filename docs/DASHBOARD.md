@@ -102,16 +102,47 @@ contracheques:
 
 #### Aba 5: Contracheques
 
-Disponível quando o processamento inclui contracheques. Mostra arquivo, instituição,
-competência, movimento, categoria, código, descrição original e valor de cada rubrica.
-Acima da tabela, apresenta os totais de **proventos**, **descontos** e **líquido**
-(proventos menos descontos), somados para todos os contracheques processados.
-O valor de um desconto é exibido nesta aba, mas não é somado como rendimento.
+Disponível quando o processamento inclui contracheques. Para cada página de
+contracheque, o total recebido é calculado como **total líquido impresso + descontos
+de adiantamento configurados**. Esse valor é exibido uma única vez como receita
+consolidada; as rubricas originais continuam disponíveis para conferência, marcadas
+como informativas e sem serem somadas novamente. Com quatro sub-abas:
 
-![Aba Contracheques com dados fictícios](./screenshots/contracheque_dashboard.png)
+- **Dados Brutos**: instituição, competência, movimento, categoria, código,
+  descrição original, valor e arquivo de cada rubrica original. As linhas de
+  salário e descontos servem para conferência; não some-as novamente ao recebido
+  consolidado. Clique no cabeçalho para
+  ordenar a coluna e use os campos abaixo para combinar filtros; textos são
+  comparados sem diferenciar maiúsculas de minúsculas. No valor, use por exemplo
+  `>1000`, `<=500`, `=100` ou `1.000,50` (equivale a `>=1.000,50`).
+  Os filtros não alteram os totais gerais, os dados agrupados ou os gráficos.
+- **Dados Agrupados**: total recebido líquido na categoria Salário (ou 13º Salário
+  quando o documento contém somente essa rubrica) e descontos informativos em
+  tabelas separadas. Não soma proventos brutos aos totais líquidos.
+- **Gráficos**: gráficos de pizza do recebido líquido consolidado e dos descontos
+  informativos; os descontos já estão abatidos no líquido.
+- **Receitas e Descontos por Mês**: gráfico de barras do recebido líquido consolidado
+  e dos descontos informativos por competência, somados entre instituições e
+  ordenados cronologicamente. Descontos são apresentados para conferência e não
+  devem ser subtraídos novamente do valor recebido.
+
+Na configuração `payroll.advance_deduction_descriptions`, trechos de descrição
+identificam descontos de adiantamento. Eles são somados ao líquido para calcular
+o recebido no mês, enquanto permanecem informativos nas linhas brutas.
+
+As capturas abaixo usam somente dados sintéticos:
+
+![Contracheques — Dados Brutos](./screenshots/contracheque_dashboard.png)
+
+![Contracheques — Dados Agrupados](./screenshots/contracheque_dados_agrupados.png)
+
+![Contracheques — Gráficos](./screenshots/contracheque_graficos.png)
+
+![Contracheques — Receitas e Descontos por Mês](./screenshots/contracheque_mensal.png)
 
 Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
-instituição e CNPJ. A aba Totais do XLSX e do Google Sheets considera apenas informes.
+instituição e CNPJ; a coluna **Informativo** identifica rubricas originais que não
+devem ser somadas novamente. A aba Totais do XLSX e do Google Sheets considera apenas informes.
 Não há deduplicação: se o mesmo documento for enviado duas vezes, os valores serão
 somados duas vezes. Contracheques e informes anuais podem conter valores sobrepostos;
 não some os totais das duas fontes entre si.
@@ -418,7 +449,24 @@ new Chart(document.getElementById('chartTimeline'), {
 [output]
 xlsx_path = "output/informes_rendimentos.xlsx"
 dashboard_path = "output/dashboard.html"  # novo em v1.0.1
+
+[payroll]
+ignored_deduction_descriptions = [
+  "Fé - imp-leg",
+  "INSS desc. férias - leg",
+]
+advance_deduction_descriptions = [
+  "DESCONTO ADIANTAMENTO QUINZENAL",
+  "Adiantamento pago",
+]
 ```
+
+As descrições de contracheque são comparadas sem diferenciar maiúsculas/minúsculas
+ou acentos; os valores configurados são trechos que devem aparecer na descrição.
+As rubricas da primeira lista não são exibidas quando aparecem na coluna de
+descontos. As da segunda lista continuam como descontos informativos nas linhas
+brutas e são adicionadas ao total líquido impresso para calcular o valor recebido.
+Os totais impressos no PDF continuam sendo validados com base nas colunas originais.
 
 ### Variáveis de Ambiente (Futuro)
 

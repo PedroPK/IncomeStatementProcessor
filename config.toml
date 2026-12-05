@@ -5,6 +5,21 @@
 # processing continues with the remaining files.
 stall_timeout_seconds = 60
 
+# ── Payroll classification ──────────────────────────────────────────────────
+[payroll]
+# Description fragments matched without regard to case or accents.
+# Matching deductions are omitted from the original-rubric detail.
+ignored_deduction_descriptions = [
+    "Fé - imp-leg",
+    "INSS desc. férias - leg",
+]
+
+# Matching descriptions identify advance deductions included in the monthly net total.
+advance_deduction_descriptions = [
+    "DESCONTO ADIANTAMENTO QUINZENAL",
+    "Adiantamento pago",
+]
+
 # ── Output ──────────────────────────────────────────────────────────────────
 [output]
 xlsx_path = "output/informes_rendimentos.xlsx"

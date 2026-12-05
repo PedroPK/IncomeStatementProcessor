@@ -71,7 +71,9 @@ A leitura reconhece recibos de pagamento, holerites e demonstrativos com texto
 selecionável, competência
 (`Ref.`, `Referência` ou `Competência` no formato `MM/AA` ou `MM/AAAA`),
 coluna de descrição, colunas de Proventos/Provento/Vencimentos e Descontos/Desconto,
-e totais por página. Os dois layouts de recibo Accenture foram validados, incluindo 13º;
+e totais por página, inclusive quando o documento também apresenta um total líquido.
+O CPF é mostrado no dashboard quando extraído de algum dos documentos processados.
+Os dois layouts de recibo Accenture foram validados, incluindo 13º;
 outros layouts podem não ser reconhecidos.
 
 As rubricas são separadas em receitas e despesas pela posição nas colunas, e
@@ -80,12 +82,11 @@ classificadas como Salário, Bônus, Anuênio, Previdência, INSS, IRRF, Plano d
 categoria conhecida ficam em `Outros`, preservando a descrição e o código originais.
 Quantidades, percentuais, bases de cálculo, FGTS informativo e totais não viram rubricas.
 
-Na planilha XLSX, a aba **Contracheques** apresenta as rubricas e um resumo por
-competência, empregador e CNPJ com proventos, descontos e líquido. As despesas não
-são somadas como rendimentos. O card de rendimentos e a aba **Totais** consideram
-apenas informes; os proventos mensais são mostrados separadamente. A aba
-**Contracheques** do dashboard mostra as rubricas e os totais gerais da folha.
-Os valores mensais não são lançados na aba **Para IRPF**.
+Na aba **Contracheques**, o valor recebido é o líquido impresso mais os descontos
+de adiantamento configurados. As rubricas originais continuam disponíveis para
+conferência, mas são informativas e não se somam novamente ao total líquido. O card
+de rendimentos e a aba **Totais** consideram apenas informes; o recebido mensal é
+mostrado separadamente e não é lançado na aba **Para IRPF**.
 
 Os totais extraídos são conferidos com as rubricas. Divergências e layouts não
 suportados são informados como erros por arquivo, sem impedir a leitura dos demais.

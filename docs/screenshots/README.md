@@ -83,12 +83,31 @@ Seleção de um ZIP de contracheques no passo 1, usando nome e arquivo fictício
 
 ![Seleção de contracheques](contracheque_upload.png)
 
-### Aba "Contracheques"
+### Aba "Contracheques" — Dados Brutos
 
-Detalhes das rubricas e totais de proventos, descontos e líquido, produzidos a
-partir de um PDF sintético, sem informações pessoais.
+Navegação, filtros e ordenação das rubricas com o recebido líquido consolidado
+(líquido do contracheque mais adiantamento). As rubricas originais ficam disponíveis
+para conferência, sem serem contabilizadas novamente; a captura usa dados sintéticos.
 
 ![Aba Contracheques](contracheque_dashboard.png)
+
+### Aba "Contracheques" — Dados Agrupados
+
+Recebido líquido consolidado e descontos informativos, usando somente dados sintéticos.
+
+![Contracheques agrupados](contracheque_dados_agrupados.png)
+
+### Aba "Contracheques" — Gráficos
+
+Gráficos de pizza separados para recebido líquido e descontos informativos.
+
+![Gráficos de contracheques](contracheque_graficos.png)
+
+### Aba "Contracheques" — Receitas e Descontos por Mês
+
+Comparação mensal do recebido líquido e dos descontos informativos com dados sintéticos.
+
+![Receitas e descontos por mês](contracheque_mensal.png)
 
 ### Aba "Resumo"
 Visualização consolidada dos dados organizados por seção e instituição.
@@ -123,7 +142,9 @@ python3 -m src.tests.test_dashboard_screenshots
 python3 -c "
 import asyncio
 from src.tests.test_dashboard_screenshots import take_dashboard_screenshots
+from src.tests.test_dashboard_screenshots import take_payroll_screenshots
 asyncio.run(take_dashboard_screenshots())
+asyncio.run(take_payroll_screenshots())
 "
 ```
 
@@ -164,7 +185,7 @@ asyncio.run(take_dashboard_screenshots())
 
 ======================================================================
 ✅ Screenshots saved to: docs/screenshots
-📋 Files created: 10
+📋 Dashboard, contracheque, and stepper screenshots regenerated
 ======================================================================
 ```
 
@@ -177,9 +198,10 @@ Os screenshots são capturados com dados mock definidos em `src/tests/test_dashb
 - **Valores**: Simulam dados reais de informes de rendimentos
 - **Formato**: HTML com Bootstrap 5.3 + Chart.js + Dark Mode
 
-As duas imagens de contracheques foram capturadas separadamente com um PDF
-sintético gerado pelo helper de `src/tests/test_payroll.py`, processado pelo
-pipeline. O comando de captura geral acima não regenera essas duas imagens.
+As quatro imagens de contracheques são geradas por `take_payroll_screenshots()` com
+entradas `Entry` fictícias. Elas mostram rubricas informativas, o recebido líquido
+consolidado e os gráficos por categoria e por mês sem depender de PDFs ou dados
+financeiros reais.
 
 ## 📖 Documentação Relacionada
 
@@ -211,7 +233,7 @@ playwright install chromium --with-deps
 
 ## 🚀 Próximas Melhorias
 
-- [ ] Manter os screenshots de contracheques apenas com dados fictícios
+- [x] Manter os screenshots de contracheques apenas com dados fictícios
 - [ ] Adicionar comparação antes/depois em documentação
 - [ ] Automatizar regeneração em CI/CD
 - [ ] Capturar em múltiplas resoluções (1920×1080, 768×1024, etc.)

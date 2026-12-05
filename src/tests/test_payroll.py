@@ -1,4 +1,5 @@
 """Contracheques sintéticos, sem dados pessoais ou documentos reais."""
+from dataclasses import replace
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from openpyxl import load_workbook
 
 from src.extractor import extract_zip
 from src.dashboard_generator import generate_dashboard_html
-from src.main import _parse_file_map, validate_single_taxpayer
+from src.main import _parse_file_map, load_config, validate_single_taxpayer
 from src.models import Entry
 from src.parser import parse_accenture, parse_file
 from src.sheets_writer import _build_para_irpf_df, _build_totais_df
@@ -26,7 +27,10 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
          employee_id: str = '12345', cpf: str = '', discount_x: int = 480,
          adjacent_name_header: bool = False, right_align_deductions: bool = False,
          company_header: str = 'Empresa', note: str = '',
-         full_name_header: bool = False) -> Path:
+         full_name_header: bool = False,
+         payroll_rows: list[tuple[str, str, str, str, str]] | None = None,
+         expense_total: str = '210,00',
+         three_column_totals: bool = False) -> Path:
     """Cria um PDF mínimo com texto e colunas posicionados, sem dependências extras."""
     commands: list[str] = []
 
@@ -84,7 +88,7 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
         text(280, 610, 'Qtde')
         text(350, 610, 'Proventos' if centered else 'Provento')
         text(460, 610, 'Descontos' if centered else 'Desconto')
-        rows = [
+        rows = payroll_rows or [
             (salary_code, 'Salário', '30,00', '1.000,00', ''),
             ('3026', bonus_description, '', '300,00', ''),
             ('3300', 'Anuênio', '7,00', '200,00', ''),
@@ -98,9 +102,15 @@ def _pdf(path: Path, *, centered: bool = False, total: str = '1.500,00',
             for x, value in zip((40, 80, 290, 365, deduction_position(row[4])), row):
                 if value:
                     text(x, 590 - i * 15, value)
-        text(240, 450, 'Total')
-        text(365, 450, total)
-        text(deduction_position('210,00'), 450, '210,00')
+        if three_column_totals:
+            text(40, 450, 'Total')
+            text(169, 450, total)
+            text(349, 450, expense_total)
+            text(523, 450, '1.290,00')
+        else:
+            text(240, 450, 'Total')
+            text(365, 450, total)
+            text(deduction_position(expense_total), 450, expense_total)
         text(40, 430, 'Base INSS')
         text(200, 430, 'FGTS mês')
         text(400, 430, 'Pagamento Líquido')
@@ -136,7 +146,7 @@ def test_payroll_columns_and_metadata(tmp_path: Path, centered: bool) -> None:
     path = _pdf(tmp_path / 'Accenture.pdf', centered=centered,
                 reference='03/26' if centered else '03/2026')
     entries = parse_file(str(path))
-    assert len(entries) == 8
+    assert len(entries) == 9
     by_code = {entry.codigo: entry for entry in entries}
     assert by_code['1000'].valor == 1000
     assert by_code['1000'].categoria == 'Salário'
@@ -151,9 +161,156 @@ def test_payroll_columns_and_metadata(tmp_path: Path, centered: bool) -> None:
     assert sum(e.rendimento for e in entries) == 1500
     assert sum(e.valor for e in entries if e.tipo_movimento == 'Despesa') == 210
     assert all(e.rendimento == 0 for e in entries if e.tipo_movimento == 'Despesa')
+    summary = next(e for e in entries if e.codigo == 'RESUMO')
+    assert (summary.tipo_movimento, summary.categoria, summary.valor) == (
+        'Receita', 'Salário', 1290,
+    )
+    assert not summary.informativo
+    assert all(e.informativo for e in entries if e.codigo != 'RESUMO')
     assert all(e.competencia == '2026-03' and e.ano_calendario == 2026 for e in entries)
     assert all(e.nome_contribuinte == 'PESSOA DE TESTE' for e in entries)
     assert all(e.instituicao == 'EMPRESA EXEMPLO LTDA' for e in entries)
+
+
+def test_payroll_three_column_totals_extracts_early_competence_and_cpf(
+    tmp_path: Path,
+) -> None:
+    path = _pdf(
+        tmp_path / 'folha.pdf', reference='01/2026', cpf='123.456.789-10',
+        three_column_totals=True,
+    )
+    entries = parse_file(str(path))
+
+    assert entries
+    assert {entry.competencia for entry in entries} == {'2026-01'}
+    assert {entry.cpf_contribuinte for entry in entries} == {'123.456.789-10'}
+    summary = next(entry for entry in entries if entry.codigo == 'RESUMO')
+    assert (summary.valor, summary.categoria, summary.informativo) == (
+        1290, 'Salário', False,
+    )
+
+
+def test_payroll_classifies_income_and_deduction_categories_by_column(tmp_path: Path) -> None:
+    rows = [
+        ('1000', 'Salário', '', '1.000,00', ''),
+        ('3026', 'Bônus', '', '300,00', ''),
+        ('3300', 'Férias', '', '200,00', ''),
+        ('2000', 'Adiantamento', '', '100,00', ''),
+        ('/314', 'INSS', '', '', '100,00'),
+    ]
+    path = _pdf(
+        tmp_path / 'folha.pdf',
+        payroll_rows=rows,
+        total='1.600,00',
+        expense_total='100,00',
+    )
+
+    entries = parse_file(str(path))
+    movement_by_category = {entry.categoria: entry.tipo_movimento for entry in entries}
+
+    assert movement_by_category == {
+        'Salário': 'Receita',
+        'Bônus': 'Receita',
+        'Férias': 'Receita',
+        'Adiantamento': 'Receita',
+        'INSS': 'Despesa',
+    }
+
+
+def test_payroll_distinguishes_provisions_and_explicit_deductions(tmp_path: Path) -> None:
+    rows = [
+        ('1000', 'Salário', '', '1.000,00', ''),
+        ('3026', 'Bônus', '', '300,00', ''),
+        ('3300', 'Férias', '', '200,00', ''),
+        ('2000', 'Adiantamento', '', '100,00', ''),
+        ('P001', 'Prov Contr. INSS rec. leg', '', '50,00', ''),
+        ('/314', 'Contr. INSS Remuneração', '', '', '100,00'),
+        ('B001', 'Desconto Celebrating perf', '', '', '10,00'),
+        ('F001', 'Férias - imp', '', '', '20,00'),
+        ('A001', 'Adiantamento pago', '', '', '30,00'),
+    ]
+    path = _pdf(
+        tmp_path / 'folha.pdf',
+        payroll_rows=rows,
+        total='1.650,00',
+        expense_total='160,00',
+    )
+
+    entries = parse_file(str(path))
+    result_by_description = {
+        entry.discriminacao: (entry.categoria, entry.tipo_movimento)
+        for entry in entries if entry.codigo != 'RESUMO'
+    }
+
+    assert result_by_description == {
+        'Salário': ('Salário', 'Receita'),
+        'Bônus': ('Bônus', 'Receita'),
+        'Férias': ('Férias', 'Receita'),
+        'Adiantamento': ('Adiantamento', 'Receita'),
+        'Prov Contr. INSS rec. leg': ('Provisão de INSS', 'Receita'),
+        'Contr. INSS Remuneração': ('INSS', 'Despesa'),
+        'Desconto Celebrating perf': ('Desconto de Bônus', 'Despesa'),
+        'Férias - imp': ('Imposto sobre Férias', 'Despesa'),
+        'Adiantamento pago': ('Desconto de Adiantamento', 'Despesa'),
+    }
+
+
+def test_payroll_config_consolidates_advance_with_net_income(tmp_path: Path) -> None:
+    deduction_rows = [
+        ('1000', 'Salário', '', '1.000,00', ''),
+        ('F001', 'Fé - imp-leg', '', '', '20,00'),
+        ('I001', 'INSS desc. férias - leg', '', '', '30,00'),
+        ('A001', 'DESCONTO ADIANTAMENTO QUINZENAL', '', '', '40,00'),
+        ('A002', 'Adiantamento pago', '', '', '25,00'),
+    ]
+    deduction_path = _pdf(
+        tmp_path / 'descontos.pdf',
+        payroll_rows=deduction_rows,
+        total='1.000,00',
+        expense_total='115,00',
+    )
+    income_path = _pdf(
+        tmp_path / 'ferias.pdf',
+        payroll_rows=[('F002', 'Fé - imp-leg', '', '50,00', '')],
+        total='50,00',
+        expense_total='0,00',
+    )
+    payroll_config = load_config()['payroll']
+
+    entries, errors, processed, total = _parse_file_map(
+        {'descontos.pdf': str(deduction_path), 'ferias.pdf': str(income_path)},
+        payroll_config=payroll_config,
+    )
+
+    assert errors == []
+    assert (processed, total) == (2, 2)
+    assert {entry.discriminacao for entry in entries if entry.codigo != 'RESUMO'} == {
+        'Salário',
+        'DESCONTO ADIANTAMENTO QUINZENAL',
+        'Adiantamento pago',
+        'Fé - imp-leg',
+    }
+    advance = next(entry for entry in entries
+                   if entry.discriminacao == 'DESCONTO ADIANTAMENTO QUINZENAL')
+    assert (advance.tipo_movimento, advance.categoria, advance.informativo) == (
+        'Despesa', 'Desconto de Adiantamento', True,
+    )
+    advance_payment = next(entry for entry in entries
+                           if entry.discriminacao == 'Adiantamento pago')
+    assert (advance_payment.tipo_movimento, advance_payment.categoria,
+            advance_payment.informativo) == (
+        'Despesa', 'Desconto de Adiantamento', True,
+    )
+    holiday = next(entry for entry in entries if entry.discriminacao == 'Fé - imp-leg')
+    assert (holiday.tipo_movimento, holiday.categoria, holiday.informativo) == (
+        'Receita', 'Férias', True,
+    )
+    summaries = [entry for entry in entries if entry.codigo == 'RESUMO']
+    assert sum(entry.valor for entry in summaries) == 1000
+    assert all(entry.tipo_movimento == 'Receita' and not entry.informativo
+               for entry in summaries)
+    assert sum(entry.valor for entry in entries
+               if entry.tipo_movimento == 'Despesa' and entry.informativo) == 65
 
 
 @pytest.mark.parametrize('title', [
@@ -162,8 +319,9 @@ def test_payroll_columns_and_metadata(tmp_path: Path, centered: bool) -> None:
 ])
 def test_payroll_title_variants(tmp_path: Path, title: str) -> None:
     entries = parse_file(str(_pdf(tmp_path / 'folha.pdf', title=title)))
-    assert len(entries) == 8
-    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
+    assert len(entries) == 9
+    assert sum(e.valor for e in entries
+               if e.tipo_movimento == 'Receita' and not e.informativo) == 1290
 
 
 @pytest.mark.parametrize(('kwargs', 'error'), [
@@ -207,7 +365,7 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
         Path(next(iter(extracted.values()))).parent.rmdir()
     assert not errors
     assert processed == total == 2
-    assert len(entries) == 16
+    assert len(entries) == 18
     assert validate_single_taxpayer(entries)[0]
     assert _build_para_irpf_df(_entries_to_df(entries)).empty
     assert _build_totais_df(_entries_to_df(entries)).empty
@@ -216,9 +374,23 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
     workbook = load_workbook(output)
     try:
         ws = workbook['Contracheques']
-        assert ws.max_row == 21
-        assert [ws.cell(row=21, column=c).value for c in range(1, 6)] == [
-            '2026-03', 'EMPRESA EXEMPLO LTDA', 3000, 420, 2580,
+        detail_header = [cell.value for cell in ws[1]]
+        assert detail_header[-1] == 'Informativo'
+        summary_header_row = next(
+            row for row in ws.iter_rows(min_row=2, values_only=True)
+            if row[0] == 'Competência'
+        )
+        summary_row_number = next(
+            row_idx for row_idx in range(2, ws.max_row + 1)
+            if ws.cell(row=row_idx, column=1).value == 'Competência'
+        )
+        assert list(summary_header_row[:5]) == [
+            'Competência', 'Instituição', 'Recebido (líquido + adiantamento)',
+            'Descontos (informativos)', 'CNPJ',
+        ]
+        assert [ws.cell(row=summary_row_number + 1, column=c).value
+                for c in range(1, 6)] == [
+            '2026-03', 'EMPRESA EXEMPLO LTDA', 2580, 420, '00.000.000/0001-00',
         ]
         assert workbook['Dados Brutos'].cell(row=1, column=23).value == 'Valor Rubrica'
         assert not any('Contracheque -' in str(cell.value)
@@ -253,11 +425,11 @@ def test_payroll_zip_to_workbook(tmp_path: Path) -> None:
 
     table = PayrollTable()
     table.feed(html)
-    assert table.rows == 17
+    assert table.rows == 18
     assert 'Despesa' in table.cells
     assert '2026-03' in table.cells
     assert 'R$ 20,00' in table.cells
-    assert 'R$ 3.000,00' in html
+    assert 'R$ 2.580,00' in html
     assert 'Rendimentos de informes' in html
 
 
@@ -284,9 +456,58 @@ def test_dashboard_separates_annual_and_monthly_income(
 
     assert 'R$ 13.500,00' not in html
     assert 'R$ 12.000,00' in html
-    assert 'R$ 1.500,00' in html
+    assert 'R$ 1.290,00' in html
     assert 'Rendimentos de informes' in html
-    assert 'Proventos de contracheques' in html
+    assert 'Recebido líquido dos contracheques' in html
+
+
+def test_dashboard_groups_payroll_categories_and_renders_separate_charts(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    advance = Entry(
+        arquivo='mensal.pdf', instituicao='EMPRESA EXEMPLO LTDA',
+        cnpj_instituicao='00.000.000/0001-00', ano_calendario=2026,
+        secao='Contracheque - Proventos', grupo='', grupo_desc='',
+        codigo='2000', codigo_desc='Adiantamento', categoria='Adiantamento',
+        tipo_movimento='Receita', valor=100, competencia='2026-03',
+    )
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html([*annual_and_payroll, advance], str(output))
+    html = output.read_text(encoding='utf-8')
+
+    assert 'Dados Brutos' in html
+    assert 'Dados Agrupados' in html
+    assert 'chartPayrollIncome' in html
+    assert 'chartPayrollExpense' in html
+    assert re.search(
+        r'<td>Salário \+ Adiantamento</td>\s*'
+        r'<td class="currency">R\$ 1\.290,00</td>',
+        html,
+    )
+    assert re.search(
+        r'<td>IRRF</td>\s*<td class="currency">R\$ 50,00</td>',
+        html,
+    )
+    assert re.search(
+        r'<td>Previdência</td>\s*<td class="currency">R\$ 30,00</td>',
+        html,
+    )
+
+
+def test_dashboard_uses_cpf_from_later_entry_when_first_has_none(
+    tmp_path: Path, annual_and_payroll: list[Entry],
+) -> None:
+    first = annual_and_payroll[0]
+    later = replace(
+        first, arquivo='mensal.pdf', nome_contribuinte='',
+        cpf_contribuinte='123.456.789-10',
+    )
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html([first, later], str(output))
+
+    html = output.read_text(encoding='utf-8')
+    assert '123.456.789-10' in html
+    assert 'Não informado' not in html
 
 
 def test_dashboard_annual_only_keeps_income_total(
@@ -311,7 +532,7 @@ def test_workbook_separates_annual_and_monthly_income(
         assert total_row[7] == 12000
         assert total_row[8] == 1200
         payroll_rows = list(workbook['Contracheques'].values)
-        assert any(row[:5] == ('2026-03', 'EMPRESA EXEMPLO LTDA', 1500, 210, 1290)
+        assert any(row[:4] == ('2026-03', 'EMPRESA EXEMPLO LTDA', 1290, 210)
                    for row in payroll_rows)
     finally:
         workbook.close()
@@ -339,7 +560,7 @@ def test_payroll_separates_companies_with_cnpj_on_another_line(tmp_path: Path) -
     try:
         rows = list(workbook['Contracheques'].values)
         for company in ('EMPRESA ALFA LTDA', 'EMPRESA BETA LTDA'):
-            assert any(row[:5] == ('2026-03', company, 1500, 210, 1290) for row in rows)
+            assert any(row[:4] == ('2026-03', company, 1290, 210) for row in rows)
     finally:
         workbook.close()
 
@@ -354,10 +575,10 @@ def test_payroll_groups_same_name_by_cnpj(tmp_path: Path) -> None:
         rows = list(workbook['Contracheques'].values)
         summaries = [row for row in rows if row[0] == '2026-03']
         assert len(summaries) == 2
-        assert {row[5] for row in summaries} == {
+        assert {row[4] for row in summaries} == {
             '00.000.000/0001-00', '11.111.111/0001-11',
         }
-        assert all(row[2:5] == (1500, 210, 1290) for row in summaries)
+        assert all(row[2:4] == (1290, 210) for row in summaries)
     finally:
         workbook.close()
 
@@ -399,9 +620,93 @@ def test_dashboard_does_not_merge_payroll_and_irpf_codes(
     assert '13.000,00' not in annual_rows[0]
     assert len(subtotals) == 2
     assert '12.000,00' in subtotals[0]
-    assert '1.500,00' in subtotals[1]
+    assert '1.290,00' in subtotals[1]
     assert '0,00' in filtered_subtotals[0]
-    assert '1.500,00' in filtered_subtotals[1]
+    assert '0,00' in filtered_subtotals[1]
+
+
+def test_payroll_dashboard_filters_and_sorts_each_raw_column(tmp_path: Path) -> None:
+    playwright = pytest.importorskip('playwright.sync_api')
+    entries = [
+        Entry(
+            arquivo=filename, instituicao=institution, cnpj_instituicao='00.000.000/0000-00',
+            ano_calendario=2026, secao='Contracheque', grupo='', grupo_desc='',
+            codigo=code, codigo_desc=category, competencia=month, tipo_movimento=movement,
+            categoria=category, discriminacao=description, valor=value,
+            rendimento=value if movement == 'Receita' else 0,
+        )
+        for filename, institution, month, movement, category, code, description, value in [
+            ('zeta.pdf', 'Zeta', '2026-03', 'Receita', 'Salário', '3', 'Zeta', 1000),
+            ('alfa.pdf', 'Alfa', '2026-01', 'Despesa', 'INSS', '1', 'Alfa', 2),
+            ('beta.pdf', 'Beta', '2026-02', 'Receita', 'Bônus', '2', 'Beta', 10),
+        ]
+    ]
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(entries, str(output))
+
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.route('https://**/*', lambda route: route.abort())
+            page.goto(output.as_uri(), wait_until='domcontentloaded')
+            page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+            assert '🧾 Contracheques' in page.locator(
+                '#dashboard-tabs a[onclick*="contracheques"]'
+            ).inner_text()
+            table = page.locator('#table-contracheques')
+            headers = table.locator('th.sortable')
+            assert headers.evaluate_all('(items) => items.map(item => item.dataset.col)') == [
+                'instituicao', 'competencia', 'tipo_movimento', 'categoria',
+                'codigo', 'discriminacao', 'valor', 'arquivo',
+            ]
+            cases = [
+                ('instituicao', 'ALFA', ['Alfa', 'Beta', 'Zeta']),
+                ('competencia', '2026-01', ['2026-01', '2026-02', '2026-03']),
+                ('tipo_movimento', 'despesa', ['Despesa', 'Receita', 'Receita']),
+                ('categoria', 'inss', ['Bônus', 'INSS', 'Salário']),
+                ('codigo', '1', ['1', '2', '3']),
+                ('discriminacao', 'alfa', ['Alfa', 'Beta', 'Zeta']),
+                ('valor', '<10', ['R$ 2,00', 'R$ 10,00', 'R$ 1.000,00']),
+                ('arquivo', 'alfa.pdf', ['alfa.pdf', 'beta.pdf', 'zeta.pdf']),
+            ]
+            for index, (column, filter_value, ascending) in enumerate(cases):
+                header = table.locator(f'th.sortable[data-col="{column}"]')
+                cells = table.locator(f'tbody tr:not([hidden]) td:nth-child({index + 1})')
+                header.click()
+                assert cells.all_text_contents() == ascending
+                assert header.get_attribute('aria-sort') == 'ascending'
+                header.click()
+                assert cells.all_text_contents() == ascending[::-1]
+                assert header.get_attribute('aria-sort') == 'descending'
+                field = table.locator(f'input[data-col="{column}"]')
+                field.fill(filter_value)
+                assert cells.count() == 1
+                field.fill('')
+
+            table.locator('input[data-col="tipo_movimento"]').fill('receita')
+            table.locator('input[data-col="valor"]').fill('>=1.000,00')
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            assert 'zeta.pdf' in table.locator('tbody tr:not([hidden])').inner_text()
+            table.locator('input[data-col="arquivo"]').fill('inexistente')
+            assert 'Nenhum resultado' in table.locator('tbody tr:not([hidden])').inner_text()
+            table.locator('input[data-col="arquivo"]').fill('')
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            assert 'R$ 1.008,00' in page.locator('#contracheques > p').first.inner_text()
+            page.locator('#dashboard-tabs a[onclick*="dados-brutos"]').click()
+            page.locator('#dados-brutos input[data-col="rendimento"]').fill('>=1.000,00')
+            assert page.locator('#tbody-brutos tr').count() == 1
+            assert 'zeta.pdf' in page.locator('#tbody-brutos').inner_text()
+            page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+            assert table.locator('tbody tr:not([hidden])').count() == 1
+            header = headers.first
+            header.focus()
+            header.press('Enter')
+            assert header.get_attribute('aria-sort') == 'ascending'
+            header.press('Space')
+            assert header.get_attribute('aria-sort') == 'descending'
+        finally:
+            browser.close()
 
 
 @pytest.mark.parametrize('mention', [
@@ -460,10 +765,10 @@ def test_payroll_groups_by_unformatted_cnpj(
     try:
         rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
         assert len(rows) == 2
-        assert {re.sub(r'\D', '', row[5] or '') for row in rows} == {
+        assert {re.sub(r'\D', '', row[4] or '') for row in rows} == {
             '00000000000100', '11111111000111',
         }
-        assert all(row[2:5] == (1500, 210, 1290) for row in rows)
+        assert all(row[2:4] == (1290, 210) for row in rows)
     finally:
         workbook.close()
 
@@ -479,7 +784,8 @@ def test_payroll_groups_formatted_and_unformatted_same_cnpj(tmp_path: Path) -> N
     try:
         rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
         assert len(rows) == 1
-        assert rows[0][2:5] == (3000, 420, 2580)
+        assert rows[0][2:4] == (2580, 420)
+        assert rows[0][4] == '00.000.000/0001-00'
     finally:
         workbook.close()
 
@@ -521,7 +827,10 @@ def test_payroll_reads_right_aligned_deductions(
     path = _pdf(tmp_path / 'folha.pdf', discount_x=discount_x,
                 right_align_deductions=right_aligned)
     entries = parse_file(str(path))
-    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
+    assert sum(e.valor for e in entries
+               if e.tipo_movimento == 'Receita' and e.informativo) == 1500
+    assert sum(e.valor for e in entries
+               if e.tipo_movimento == 'Receita' and not e.informativo) == 1290
     assert sum(e.valor for e in entries if e.tipo_movimento == 'Despesa') == 210
     assert next(e for e in entries if e.codigo == '/314').tipo_movimento == 'Despesa'
 
@@ -545,8 +854,11 @@ def test_payroll_reads_name_under_adjacent_header(tmp_path: Path) -> None:
 def test_payroll_with_annual_report_mention_remains_payroll(tmp_path: Path, note: str) -> None:
     path = _pdf(tmp_path / 'folha.pdf', company_header='RAZAO SOCIAL / NOME', note=note)
     entries = parse_file(str(path))
-    assert len(entries) == 8
-    assert sum(e.valor for e in entries if e.tipo_movimento == 'Receita') == 1500
+    assert len(entries) == 9
+    assert sum(e.valor for e in entries
+               if e.tipo_movimento == 'Receita' and e.informativo) == 1500
+    assert sum(e.valor for e in entries
+               if e.tipo_movimento == 'Receita' and not e.informativo) == 1290
     assert sum(e.valor for e in entries if e.tipo_movimento == 'Despesa') == 210
 
 
@@ -616,8 +928,8 @@ def test_payroll_employee_id_does_not_split_employer_summary(
     try:
         rows = [row for row in workbook['Contracheques'].values if row[0] == '2026-03']
         assert len(rows) == 1
-        assert rows[0][1:6] == (
-            'EMPRESA EXEMPLO LTDA', 3000, 420, 2580, '00.000.000/0001-00',
+        assert rows[0][1:5] == (
+            'EMPRESA EXEMPLO LTDA', 2580, 420, '00.000.000/0001-00',
         )
     finally:
         workbook.close()
