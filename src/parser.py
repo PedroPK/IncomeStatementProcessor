@@ -80,7 +80,10 @@ def _entry(filename: str, instituicao: str, cnpj_inst: str, ano: int,
 
 # ── Public dispatcher ─────────────────────────────────────────────────────────
 
-def parse_file(filepath: str) -> list[Entry]:
+def parse_file(
+    filepath: str,
+    payroll_config: dict[str, Any] | None = None,
+) -> list[Entry]:
     """Parse a single file (PDF or PDF-with-other-extension) into Entries."""
     filename = Path(filepath).name
 
@@ -92,7 +95,7 @@ def parse_file(filepath: str) -> list[Entry]:
         rfb_report = (re.search(r'comprovante de rendimentos\b', first_page, re.IGNORECASE)
                       and re.search(r'raz[aã]o social\s*/\s*nome', first_page, re.IGNORECASE))
         if not rfb_report and any(is_payroll(text) for text in pages_text):
-            return parse_payroll(filename, pdf.pages)
+            return parse_payroll(filename, pdf.pages, payroll_config)
         pages_tables = [p.extract_tables() or [] for p in pdf.pages]
 
     full_text = '\n'.join(pages_text)

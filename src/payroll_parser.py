@@ -12,9 +12,38 @@ from src.models import Entry
 from src.normalizer import clean, extract_taxpayer_info, find_cnpj, parse_brl
 
 
+_DEFAULT_IGNORED_DEDUCTION_DESCRIPTIONS = (
+    'Fé - imp-leg',
+    'INSS desc. férias - leg',
+)
+_DEFAULT_REVENUE_OVERRIDE_DESCRIPTIONS = (
+    'DESCONTO ADIANTAMENTO QUINZENAL',
+    'Adiantamento pago',
+)
+
+
 def _normalized(text: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFKD', text)
                    if not unicodedata.combining(c)).lower()
+
+
+def _description_patterns(
+    config: dict[str, Any] | None,
+    key: str,
+    defaults: tuple[str, ...],
+) -> tuple[str, ...]:
+    if config is not None and not isinstance(config, dict):
+        raise ValueError('A seção [payroll] deve ser uma tabela.')
+    values = defaults if config is None else config.get(key, defaults)
+    if not isinstance(values, (list, tuple)) or any(not isinstance(value, str)
+                                                    for value in values):
+        raise ValueError(f'payroll.{key} deve ser uma lista de textos.')
+    return tuple(_normalized(value.strip()) for value in values if value.strip())
+
+
+def _matches_description(description: str, patterns: tuple[str, ...]) -> bool:
+    normalized = _normalized(description)
+    return any(pattern in normalized for pattern in patterns)
 
 
 def is_payroll(text: str) -> bool:
@@ -83,6 +112,18 @@ def _category(description: str) -> str:
     return 'Outros'
 
 
+def _movement_category(description: str, category: str, movement: str) -> str:
+    text = _normalized(description)
+    if category == 'INSS' and movement == 'Receita' and re.search(r'\bprov', text):
+        return 'Provisão de INSS'
+    if movement == 'Despesa':
+        if category == 'Férias' and re.search(r'\b(?:imp|imposto)\b', text):
+            return 'Imposto sobre Férias'
+        if category in {'Salário', 'Adiantamento', 'Bônus', 'Férias'}:
+            return f'Desconto de {category}'
+    return category
+
+
 def _cnpj_in_line(line: str) -> str:
     formatted = find_cnpj(line)
     if formatted:
@@ -91,7 +132,21 @@ def _cnpj_in_line(line: str) -> str:
     return match.group() if match else ''
 
 
-def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
+def parse_payroll(
+    filename: str,
+    pages: list[Page],
+    payroll_config: dict[str, Any] | None = None,
+) -> list[Entry]:
+    ignored_deductions = _description_patterns(
+        payroll_config,
+        'ignored_deduction_descriptions',
+        _DEFAULT_IGNORED_DEDUCTION_DESCRIPTIONS,
+    )
+    revenue_overrides = _description_patterns(
+        payroll_config,
+        'revenue_override_descriptions',
+        _DEFAULT_REVENUE_OVERRIDE_DESCRIPTIONS,
+    )
     entries: list[Entry] = []
     for page_number, page in enumerate(pages, 1):
         lines = _lines(page)
@@ -129,10 +184,12 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
         if header_index is None:
             raise ValueError(f'Contracheque, página {page_number}: colunas não identificadas.')
         header = lines[header_index]
-        income_x = next(w['x0'] for w in header if _normalized(w['text']) in (
+        income_header = next(w for w in header if _normalized(w['text']) in (
             'proventos', 'provento', 'vencimentos'))
-        expense_x = next(w['x0'] for w in header if _normalized(w['text']) in (
+        expense_header = next(w for w in header if _normalized(w['text']) in (
             'descontos', 'desconto'))
+        income_x = income_header['x0']
+        expense_x = expense_header['x0']
         description_x = next((w['x0'] for w in header
                               if _normalized(w['text']).startswith('descr')), None)
         if description_x is None or income_x >= expense_x:
@@ -144,7 +201,10 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
                                ('total', 'base ', 'sal. contrib.', 'dados '))), [])
         total_words = [w for w in total_line
                        if re.fullmatch(r'-?[\d.]+,\d{2}', w['text'])]
-        if len(total_words) >= 2:
+        if len(total_words) >= 3:
+            # Some layouts add a net total before the two payroll columns.
+            boundary = (income_header['x1'] + expense_header['x1']) / 2
+        elif len(total_words) == 2:
             if total_words[0]['x1'] >= total_words[1]['x1']:
                 raise ValueError(f'Contracheque, página {page_number}: layout não suportado.')
             boundary = (total_words[0]['x1'] + total_words[1]['x1']) / 2
@@ -152,6 +212,8 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
             boundary = (income_x + expense_x) / 2
         page_entries: list[Entry] = []
         totals: list[float] = []
+        column_totals = {'Receita': Decimal('0'), 'Despesa': Decimal('0')}
+        extracted_amounts = 0
         for line in lines[header_index + 1:]:
             line_text = ' '.join(w['text'] for w in line)
             if _normalized(line_text).startswith('total'):
@@ -178,27 +240,34 @@ def parse_payroll(filename: str, pages: list[Page]) -> list[Entry]:
                     value = -value
                 if not value:
                     continue
-                kind = 'Despesa' if word['x1'] >= boundary else 'Receita'
+                column_kind = 'Despesa' if word['x1'] >= boundary else 'Receita'
+                column_totals[column_kind] += Decimal(str(value))
+                extracted_amounts += 1
+                if (column_kind == 'Despesa'
+                        and _matches_description(description, ignored_deductions)):
+                    continue
+                kind = ('Receita' if _matches_description(description, revenue_overrides)
+                        else column_kind)
+                movement_category = _movement_category(description, category, kind)
                 page_entries.append(Entry(
                     arquivo=filename, instituicao=company or cnpj or 'Empregador',
                     cnpj_instituicao=cnpj, ano_calendario=year_number,
                     secao='Contracheque - ' + ('Descontos' if kind == 'Despesa' else 'Proventos'),
-                    grupo='', grupo_desc='', codigo=code, codigo_desc=category,
+                    grupo='', grupo_desc='', codigo=code, codigo_desc=movement_category,
                     nome_contribuinte=nome, cpf_contribuinte=cpf,
                     fonte_pagadora=company, cnpj_fonte=cnpj,
                     discriminacao=description, competencia=competence,
-                    tipo_movimento=kind, categoria=category, valor=value,
+                    tipo_movimento=kind, categoria=movement_category, valor=value,
                     rendimento=value if kind == 'Receita' else 0.0,
                     irrf=value if kind == 'Despesa' and category == 'IRRF' else 0.0,
                     observacao='Contracheque mensal; não substitui o informe anual de IRPF.',
                 ))
-        if not page_entries:
+        if not extracted_amounts:
             raise ValueError(f'Contracheque, página {page_number}: nenhuma rubrica extraída.')
         if len(totals) < 2:
             raise ValueError(f'Contracheque, página {page_number}: totais não identificados.')
         for kind, expected in zip(('Receita', 'Despesa'), totals[:2]):
-            actual = sum((Decimal(str(e.valor)) for e in page_entries
-                          if e.tipo_movimento == kind), Decimal('0'))
+            actual = column_totals[kind]
             if abs(actual - Decimal(str(expected))) > Decimal('0.01'):
                 raise ValueError(
                     f'Contracheque, página {page_number}: total de {kind.lower()} '

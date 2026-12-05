@@ -11,6 +11,7 @@ Comprehensive test suite covering:
 
 import tempfile
 import json
+from dataclasses import replace
 from pathlib import Path
 from src.dashboard_generator import generate_dashboard_html, infer_asset_category
 from src.models import Entry
@@ -747,6 +748,56 @@ def test_dashboard_charts():
         print("  ✅ Charts properly configured")
         print("     Charts: Pie (institution), Bar (evolution)")
         return True
+
+
+def test_payroll_monthly_chart(tmp_path):
+    """Monthly chart combines rubrics chronologically and retains its state."""
+    from playwright.sync_api import sync_playwright
+
+    payroll = replace(
+        MOCK_ENTRIES[0], tipo_movimento='Receita', competencia='2026-02',
+        categoria='Salário', valor=100,
+    )
+    entries = [
+        payroll,
+        replace(payroll, competencia='2025-12', valor=30),
+        replace(payroll, competencia='2026-02', instituicao='Outra empresa', valor=25),
+        replace(payroll, competencia='2025-12', tipo_movimento='Despesa', valor=10),
+        replace(payroll, competencia='2026-03', tipo_movimento='Despesa', valor=20),
+        replace(payroll, competencia='', valor=50),
+        replace(payroll, competencia='2026-13', valor=70),
+        MOCK_ENTRIES[0],
+    ]
+    output = tmp_path / 'dashboard.html'
+    generate_dashboard_html(entries, str(output))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.goto(output.as_uri(), wait_until='networkidle')
+        page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        assert page.locator('#chartPayrollMonthly').is_visible()
+        chart = page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return {labels: chart.data.labels, datasets: chart.data.datasets.map(d => d.data)};
+        }''')
+        assert chart == {
+            'labels': ['12/2025', '02/2026', '03/2026'],
+            'datasets': [[30, 125, 0], [10, 0, 20]],
+        }
+        assert '2 rubrica(s)' in page.locator('#payroll-monthly-missing').inner_text()
+        page.locator('.payroll-subnav a[onclick*="contracheques-brutos"]').click()
+        page.locator('#table-contracheques input[data-col="instituicao"]').fill('inexistente')
+        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        assert page.locator('#chartPayrollMonthly').is_visible()
+        page.evaluate('toggleTheme()')
+        assert page.evaluate('''() => {
+            const chart = Chart.getChart("chartPayrollMonthly");
+            return chart.data.datasets[0].data[1] === 125
+                && chart.options.scales.y.ticks.color === "#e0e0e0";
+        }''')
+        browser.close()
 
 
 def test_dashboard_metrics():

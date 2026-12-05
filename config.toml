@@ -5,6 +5,21 @@
 # processing continues with the remaining files.
 stall_timeout_seconds = 60
 
+# ── Payroll classification ──────────────────────────────────────────────────
+[payroll]
+# Description fragments matched without regard to case or accents.
+# Matching deductions are excluded from payroll totals and charts.
+ignored_deduction_descriptions = [
+    "Fé - imp-leg",
+    "INSS desc. férias - leg",
+]
+
+# Matching descriptions are counted as income even when found in the deductions column.
+revenue_override_descriptions = [
+    "DESCONTO ADIANTAMENTO QUINZENAL",
+    "Adiantamento pago",
+]
+
 # ── Output ──────────────────────────────────────────────────────────────────
 [output]
 xlsx_path = "output/informes_rendimentos.xlsx"
