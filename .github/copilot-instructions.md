@@ -19,3 +19,8 @@ For every user-facing behavior, configuration, or UI change:
 Use `python -m src.tests.test_dashboard_screenshots` to regenerate the dashboard,
 payroll, and stepper reference screenshots. For documentation-only changes, no test
 run is needed unless the documentation or screenshot generator has tests.
+
+# Feature branches
+
+When starting implementation of a new feature, always check out the `main` branch
+and create a feature branch from it before making changes.
