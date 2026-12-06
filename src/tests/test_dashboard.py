@@ -776,7 +776,16 @@ def test_payroll_monthly_chart(tmp_path):
         page = browser.new_page()
         page.goto(output.as_uri(), wait_until='networkidle')
         page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
-        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        assert page.locator(
+            '.payroll-subnav a[onclick*="contracheques-graficos"]'
+        ).count() == 1
+        assert page.locator(
+            '.payroll-subnav a[onclick*="contracheques-mensal"]'
+        ).count() == 0
+        page.locator('.payroll-subnav a[onclick*="contracheques-graficos"]').click()
+        assert page.locator('#contracheques-graficos #chartPayrollMonthly').count() == 1
+        assert page.locator('#chartPayrollIncome').is_visible()
+        assert page.locator('#chartPayrollExpense').is_visible()
         assert page.locator('#chartPayrollMonthly').is_visible()
         chart = page.evaluate('''() => {
             const chart = Chart.getChart("chartPayrollMonthly");
@@ -789,7 +798,7 @@ def test_payroll_monthly_chart(tmp_path):
         assert '2 rubrica(s)' in page.locator('#payroll-monthly-missing').inner_text()
         page.locator('.payroll-subnav a[onclick*="contracheques-brutos"]').click()
         page.locator('#table-contracheques input[data-col="instituicao"]').fill('inexistente')
-        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-graficos"]').click()
         assert page.locator('#chartPayrollMonthly').is_visible()
         page.evaluate('toggleTheme()')
         assert page.evaluate('''() => {
@@ -842,7 +851,7 @@ def test_payroll_summary_does_not_add_salary_or_expenses_twice(tmp_path):
         page = browser.new_page()
         page.goto(output.as_uri(), wait_until='networkidle')
         page.locator('#dashboard-tabs a[onclick*="contracheques"]').click()
-        page.locator('.payroll-subnav a[onclick*="contracheques-mensal"]').click()
+        page.locator('.payroll-subnav a[onclick*="contracheques-graficos"]').click()
         chart = page.evaluate('''() => {
             const chart = Chart.getChart("chartPayrollMonthly");
             return chart.data.datasets.map(dataset => dataset.data);

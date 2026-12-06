@@ -97,17 +97,11 @@ Recebido líquido consolidado e descontos informativos, usando somente dados sin
 
 ![Contracheques agrupados](contracheque_dados_agrupados.png)
 
-### Aba "Contracheques" — Gráficos
+### Aba "Contracheques" — Gráficos por Categoria e por Mês
 
-Gráficos de pizza separados para recebido líquido e descontos informativos.
+Gráficos de pizza do recebido líquido e descontos informativos, seguidos pela comparação mensal.
 
-![Gráficos de contracheques](contracheque_graficos.png)
-
-### Aba "Contracheques" — Receitas e Descontos por Mês
-
-Comparação mensal do recebido líquido e dos descontos informativos com dados sintéticos.
-
-![Receitas e descontos por mês](contracheque_mensal.png)
+![Gráficos de contracheques por categoria e por mês](contracheque_graficos.png)
 
 ### Aba "Resumo"
 Visualização consolidada dos dados organizados por seção e instituição.

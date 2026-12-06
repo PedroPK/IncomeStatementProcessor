@@ -5,6 +5,15 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere a [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.14.0] - 2026-12-06
+
+### 🔄 Alterado
+
+- As visualizações de gráficos por categoria e de receitas e descontos por mês
+  agora ficam juntas na sub-aba Gráficos de Contracheques.
+
+---
+
 ## [1.13.0] - 2026-12-04
 
 ### 🐛 Corrigido

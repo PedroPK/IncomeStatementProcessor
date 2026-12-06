@@ -298,10 +298,14 @@ async def take_payroll_screenshots():
         await page.locator('#contracheques-graficos').wait_for(state='visible')
         await page.wait_for_function(
             '() => document.querySelector("#chartPayrollIncome").width > 0 '
-            '&& document.querySelector("#chartPayrollExpense").width > 0'
+            '&& document.querySelector("#chartPayrollExpense").width > 0 '
+            '&& Chart.getChart("chartPayrollMonthly")?.width > 0 '
+            '&& Chart.getChart("chartPayrollMonthly")?.data.labels.length > 0'
         )
         await page.evaluate('''() => {
-            for (const id of ["chartPayrollIncome", "chartPayrollExpense"]) {
+            for (const id of [
+                "chartPayrollIncome", "chartPayrollExpense", "chartPayrollMonthly"
+            ]) {
                 const chart = Chart.getChart(id);
                 chart.stop();
                 chart.options.animation = false;
@@ -310,26 +314,6 @@ async def take_payroll_screenshots():
         }''')
         await payroll_panel.screenshot(
             path=str(screenshots_dir / 'contracheque_graficos.png')
-        )
-
-        await page.locator(
-            '.payroll-subnav a[onclick*="contracheques-mensal"]'
-        ).click()
-        await page.locator('#contracheques-mensal').wait_for(state='visible')
-        await page.wait_for_function('''() => {
-            const chart = Chart.getChart("chartPayrollMonthly");
-            return chart && chart.width > 0 && chart.height > 0
-                && chart.data.labels.length > 0;
-        }''')
-        await page.wait_for_timeout(300)
-        await page.evaluate('''() => {
-            const chart = Chart.getChart("chartPayrollMonthly");
-            chart.stop();
-            chart.options.animation = false;
-            chart.update("none");
-        }''')
-        await payroll_panel.screenshot(
-            path=str(screenshots_dir / 'contracheque_mensal.png')
         )
         await browser.close()
 
