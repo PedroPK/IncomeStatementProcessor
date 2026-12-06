@@ -733,10 +733,6 @@
                             <a class="nav-link" href="#"
                                onclick="switchPayrollSubtab('contracheques-graficos', event)">Gráficos</a>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="#"
-                               onclick="switchPayrollSubtab('contracheques-mensal', event)">Receitas e Descontos por Mês</a>
-                        </li>
                     </ul>
 
                     <div id="contracheques-brutos" class="payroll-subtab-content active">
@@ -844,9 +840,7 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    <div id="contracheques-mensal" class="payroll-subtab-content">
-                        <h4>{% if payroll_has_consolidated %}Recebido líquido e descontos informativos por mês{% else %}Receitas e descontos por mês{% endif %}</h4>
+                        <h4 class="mt-4">{% if payroll_has_consolidated %}Recebido líquido e descontos informativos por mês{% else %}Receitas e descontos por mês{% endif %}</h4>
                         <p id="payroll-monthly-missing" hidden></p>
                         <div class="chart-container">
                             <canvas id="chartPayrollMonthly" role="img"
@@ -1074,7 +1068,6 @@
             event.currentTarget.classList.add('active');
             if (tabName === 'contracheques-graficos') {
                 createPayrollCharts();
-            } else if (tabName === 'contracheques-mensal') {
                 createPayrollMonthlyChart();
             }
         }

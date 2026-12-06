@@ -106,7 +106,7 @@ Disponível quando o processamento inclui contracheques. Para cada página de
 contracheque, o total recebido é calculado como **total líquido impresso + descontos
 de adiantamento configurados**. Esse valor é exibido uma única vez como receita
 consolidada; as rubricas originais continuam disponíveis para conferência, marcadas
-como informativas e sem serem somadas novamente. Com quatro sub-abas:
+como informativas e sem serem somadas novamente. Com três sub-abas:
 
 - **Dados Brutos**: instituição, competência, movimento, categoria, código,
   descrição original, valor e arquivo de cada rubrica original. As linhas de
@@ -120,11 +120,9 @@ como informativas e sem serem somadas novamente. Com quatro sub-abas:
   quando o documento contém somente essa rubrica) e descontos informativos em
   tabelas separadas. Não soma proventos brutos aos totais líquidos.
 - **Gráficos**: gráficos de pizza do recebido líquido consolidado e dos descontos
-  informativos; os descontos já estão abatidos no líquido.
-- **Receitas e Descontos por Mês**: gráfico de barras do recebido líquido consolidado
-  e dos descontos informativos por competência, somados entre instituições e
-  ordenados cronologicamente. Descontos são apresentados para conferência e não
-  devem ser subtraídos novamente do valor recebido.
+  informativos, seguidos pelo gráfico de barras desses valores por competência.
+  Os valores mensais são somados entre instituições e ordenados cronologicamente;
+  os descontos já estão abatidos no líquido e são apresentados para conferência.
 
 Na configuração `payroll.advance_deduction_descriptions`, trechos de descrição
 identificam descontos de adiantamento. Eles são somados ao líquido para calcular
@@ -136,9 +134,7 @@ As capturas abaixo usam somente dados sintéticos:
 
 ![Contracheques — Dados Agrupados](./screenshots/contracheque_dados_agrupados.png)
 
-![Contracheques — Gráficos](./screenshots/contracheque_graficos.png)
-
-![Contracheques — Receitas e Descontos por Mês](./screenshots/contracheque_mensal.png)
+![Contracheques — Gráficos por Categoria e por Mês](./screenshots/contracheque_graficos.png)
 
 Na planilha XLSX, a aba de mesmo nome também apresenta um resumo por competência,
 instituição e CNPJ; a coluna **Informativo** identifica rubricas originais que não
